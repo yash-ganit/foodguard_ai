@@ -6,7 +6,7 @@ WORKSPACE_PROFILE = "foodguard_ai"
 PG_HOST = "ep-plain-shape-d84tfnic-pooler.database.us-east-2.cloud.databricks.com"
 PG_DATABASE = "foodguard"
 PG_USER = "yashwanth.t@ganitinc.com"
-ENDPOINT_NAME = "projects/foodguard-ai/branches/production/endpoints/primary"
+ENDPOINT_NAME = "projects/foodguard_ai/branches/production/endpoints/primary"
 
 
 def main() -> None:
