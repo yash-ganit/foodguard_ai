@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FoodGuard workflow event rejected event",
+  "type": "object",
+  "required": ["event_id", "event_type", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "const": "workflow_event_rejected" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "aggregate_id": { "type": "string" },
+    "data": {
+      "type": "object",
+      "required": ["source_event_id", "reason"],
+      "properties": {
+        "source_event_id": { "type": "string" },
+        "reason": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

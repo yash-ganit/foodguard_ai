@@ -1,1919 +1,1649 @@
-import React, { useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  Activity,
-  AlertCircle,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  Bell,
-  Building2,
-  CalendarDays,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  ClipboardCheck,
-  ClipboardList,
-  Download,
-  FileText,
-  Filter,
-  Home,
-  LayoutDashboard,
-  ListChecks,
-  MapPin,
-  Menu,
-  MoreHorizontal,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Stethoscope,
-  Users,
-  X,
-  Clock3,
-  CircleDot,
-  SlidersHorizontal,
-  Eye,
-  Printer,
-  Send,
-  History,
-  TrendingUp,
-  UserRound,
-  LogOut,
-  PanelLeftClose,
-} from "lucide-react";
 import "./styles.css";
 
-const establishments = [
-  {
-    id: "EST-10482",
-    name: "Harbor & Grain Kitchen",
-    address: "1842 N Damen Ave, Chicago, IL 60647",
-    type: "Restaurant",
-    risk: "High",
-    score: 82,
-    last: "Oct 22, 2026",
-    result: "Fail",
-    inspections: 14,
-    violations: 6,
-    phone: "(773) 555-0184",
-  },
-  {
-    id: "EST-10831",
-    name: "Juniper Street Cafe",
-    address: "721 W Randolph St, Chicago, IL 60661",
-    type: "Cafe",
-    risk: "Medium",
-    score: 54,
-    last: "Nov 04, 2026",
-    result: "Pass",
-    inspections: 9,
-    violations: 2,
-    phone: "(312) 555-0142",
-  },
-  {
-    id: "EST-10217",
-    name: "Lakeview Market & Deli",
-    address: "935 W Belmont Ave, Chicago, IL 60657",
-    type: "Grocery / Deli",
-    risk: "Low",
-    score: 21,
-    last: "Nov 12, 2026",
-    result: "Pass",
-    inspections: 7,
-    violations: 1,
-    phone: "(773) 555-0121",
-  },
-  {
-    id: "EST-11109",
-    name: "West Loop Noodle House",
-    address: "110 S Morgan St, Chicago, IL 60607",
-    type: "Restaurant",
-    risk: "High",
-    score: 76,
-    last: "Oct 18, 2026",
-    result: "Fail",
-    inspections: 11,
-    violations: 5,
-    phone: "(312) 555-0198",
-  },
-  {
-    id: "EST-10944",
-    name: "Green Table Bistro",
-    address: "2551 N Clark St, Chicago, IL 60614",
-    type: "Restaurant",
-    risk: "Medium",
-    score: 48,
-    last: "Sep 29, 2026",
-    result: "Pass",
-    inspections: 12,
-    violations: 3,
-    phone: "(773) 555-0166",
-  },
-];
-const initialCases = [
-  {
-    id: "CS-2026-0148",
-    establishment: "Harbor & Grain Kitchen",
-    address: "1842 N Damen Ave",
-    status: "Awaiting visit",
-    priority: "High",
-    inspector: "Maya Patel",
-    due: "Dec 03, 2026",
-    actions: 6,
-    done: 2,
-    updated: "Today, 10:42 AM",
-  },
-  {
-    id: "CS-2026-0147",
-    establishment: "West Loop Noodle House",
-    address: "110 S Morgan St",
-    status: "In progress",
-    priority: "High",
-    inspector: "Daniel Brooks",
-    due: "Dec 05, 2026",
-    actions: 5,
-    done: 3,
-    updated: "Yesterday",
-  },
-  {
-    id: "CS-2026-0142",
-    establishment: "Juniper Street Cafe",
-    address: "721 W Randolph St",
-    status: "Under review",
-    priority: "Medium",
-    inspector: "Maya Patel",
-    due: "Nov 30, 2026",
-    actions: 4,
-    done: 4,
-    updated: "Nov 27, 2026",
-  },
-  {
-    id: "CS-2026-0139",
-    establishment: "Green Table Bistro",
-    address: "2551 N Clark St",
-    status: "Closed",
-    priority: "Low",
-    inspector: "Ethan Chen",
-    due: "Nov 20, 2026",
-    actions: 3,
-    done: 3,
-    updated: "Nov 20, 2026",
-  },
-];
-const initialActions = [
-  {
-    id: 1,
-    title: "Maintain food at safe holding temperatures",
-    category: "Temperature control",
-    source: "Violation 2-102.11",
-    status: "Not Completed",
-    note: "",
-    severity: "Critical",
-  },
-  {
-    id: 2,
-    title: "Provide and use an appropriate food thermometer",
-    category: "Food safety equipment",
-    source: "Violation 4-302.12",
-    status: "Partially Completed",
-    note: "Thermometer purchased; calibration log not yet available.",
-    severity: "Major",
-  },
-  {
-    id: 3,
-    title: "Clean and sanitize food-contact surfaces",
-    category: "Sanitation",
-    source: "Violation 4-602.11",
-    status: "Completed",
-    note: "Observed clean and sanitized prep surfaces.",
-    severity: "Major",
-  },
-  {
-    id: 4,
-    title: "Ensure handwashing sink is accessible and supplied",
-    category: "Hand hygiene",
-    source: "Violation 5-205.11",
-    status: "Not Verified",
-    note: "",
-    severity: "Major",
-  },
-  {
-    id: 5,
-    title: "Label and date all prepared food items",
-    category: "Food storage",
-    source: "Violation 3-302.12",
-    status: "Not Completed",
-    note: "",
-    severity: "Minor",
-  },
-  {
-    id: 6,
-    title: "Maintain required cleaning documentation",
-    category: "Documentation",
-    source: "Violation 5-501.17",
-    status: "Not Completed",
-    note: "",
-    severity: "Minor",
-  },
-];
-const nav = [
-  {
-    label: "WORKSPACE",
-    items: [
-      ["Overview", LayoutDashboard],
-      ["Compliance cases", ClipboardList],
-      ["Establishments", Building2],
-      ["My inspections", Stethoscope],
-    ],
-  },
-  { label: "INSIGHTS", items: [["Analytics", TrendingUp]] },
-  {
-    label: "ADMINISTRATION",
-    items: [
-      ["Users & roles", Users],
-      ["Settings", Settings],
-    ],
-  },
-];
-function Badge({ children, tone = "gray" }) {
-  return <span className={`badge ${tone}`}>{children}</span>;
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api"
+).replace(/\/$/, "");
+const ESTABLISHMENTS_PAGE_SIZE = 25;
+
+async function getJson(path) {
+  const response = await fetch(`${API_BASE_URL}${path}`);
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(
+      typeof result.detail === "string"
+        ? result.detail
+        : `API request failed (${response.status})`,
+    );
+  }
+  return result;
 }
-function Button({
-  children,
-  kind = "primary",
-  onClick,
-  icon: Icon,
-  small = false,
-}) {
-  return (
-    <button className={`btn ${kind} ${small ? "small" : ""}`} onClick={onClick}>
-      {Icon && <Icon size={15} />}
-      {children}
-    </button>
-  );
-}
-function App() {
-  const [page, setPage] = useState("Overview");
-  const [role, setRole] = useState("Inspection Supervisor");
-  const [cases, setCases] = useState(initialCases);
-  const [selectedCase, setSelectedCase] = useState(initialCases[0]);
-  const [selectedEst, setSelectedEst] = useState(establishments[0]);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All cases");
-  const [modal, setModal] = useState("");
-  const [actions, setActions] = useState(initialActions);
-  const [visitType, setVisitType] = useState("Scheduled");
-  const [toast, setToast] = useState("");
-  const [tab, setTab] = useState("Overview");
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [caseForm, setCaseForm] = useState({
-    establishment: "Harbor & Grain Kitchen",
-    priority: "High",
-    reason: "Repeated critical temperature-control violations",
-    inspector: "Maya Patel",
-    due: "2026-12-03",
+
+async function sendJson(path, method, data) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
   });
-  const notify = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 2600);
-  };
-  const go = (p) => {
-    setPage(p);
-    setTab("Overview");
-  };
-  const filteredEst = useMemo(
-    () =>
-      establishments.filter((e) =>
-        (e.name + " " + e.id + " " + e.address)
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-      ),
-    [query],
-  );
-  const filteredCases = useMemo(
-    () =>
-      cases.filter(
-        (c) =>
-          (statusFilter === "All cases" || c.status === statusFilter) &&
-          (c.id + " " + c.establishment + " " + c.inspector)
-            .toLowerCase()
-            .includes(query.toLowerCase()),
-      ),
-    [cases, statusFilter, query],
-  );
-  const updateAction = (id, key, value) =>
-    setActions((a) => a.map((x) => (x.id === id ? { ...x, [key]: value } : x)));
-  const createCase = () => {
-    const e =
-      establishments.find((x) => x.name === caseForm.establishment) ||
-      establishments[0];
-    const c = {
-      id: `CS-2026-0${149 + cases.length - 4}`,
-      establishment: e.name,
-      address: e.address.split(",")[0],
-      status: "Draft checklist",
-      priority: caseForm.priority,
-      inspector: caseForm.inspector,
-      due: new Date(caseForm.due + "T12:00:00").toLocaleDateString("en-US", {
-        month: "short",
-        day: "2-digit",
-        year: "numeric",
-      }),
-      actions: 0,
-      done: 0,
-      updated: "Just now",
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(
+      typeof result.detail === "string"
+        ? result.detail
+        : `API request failed (${response.status})`,
+    );
+  }
+  return result;
+}
+
+function CaseForm({ mode, inspection, existingCase, onClose, onSaved }) {
+  const creating = mode === "create";
+  const [inspector, setInspector] = useState(existingCase?.inspector || "");
+  const [dueDate, setDueDate] = useState(existingCase?.due_date || "");
+  const [checklist, setChecklist] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!creating) return undefined;
+    let active = true;
+    setSuggesting(true);
+    setError("");
+    getJson(`/inspections/${inspection.inspection_id}/checklist-suggestions`)
+      .then((result) => active && setChecklist(result))
+      .catch((requestError) => active && setError(requestError.message))
+      .finally(() => active && setSuggesting(false));
+    return () => {
+      active = false;
     };
-    setCases([c, ...cases]);
-    setSelectedCase(c);
-    setModal("");
-    go("Case detail");
-    notify("Compliance case created");
-  };
-  const submitVisit = () => {
-    setModal("");
-    notify("Visit submitted. Results saved; consolidated visit event queued.");
-    setCases((cs) =>
-      cs.map((c) =>
-        c.id === selectedCase.id
-          ? { ...c, status: "Under review", updated: "Just now" }
-          : c,
-      ),
-    );
-  };
-  const closeCase = () => {
-    setCases((cs) =>
-      cs.map((c) =>
-        c.id === selectedCase.id
-          ? { ...c, status: "Closed", updated: "Just now" }
-          : c,
-      ),
-    );
-    setModal("");
-    notify("Case closed");
-  };
-  const pageTitle =
-    page === "Case detail"
-      ? selectedCase.id
-      : page === "Establishment profile"
-        ? selectedEst.name
-        : page;
+  }, [creating, inspection?.inspection_id]);
+
+  async function generateSuggestions() {
+    setSuggesting(true);
+    setError("");
+    try {
+      const suggestions = await getJson(
+        `/inspections/${inspection.inspection_id}/checklist-suggestions`,
+      );
+      if (suggestions.length > MAX_CHECKLIST_ITEMS) {
+        throw new Error(
+          `The generated checklist exceeds the ${MAX_CHECKLIST_ITEMS}-item limit.`,
+        );
+      }
+      setChecklist(suggestions);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  const hasUnapprovedSuggestions = checklist.some(
+    (item) => item.suggested_by_ai && !item.inspector_verified,
+  );
+
+  async function submit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+
+    try {
+      if (creating && checklist.length === 0) {
+        throw new Error("Add at least one checklist item before creating a case.");
+      }
+      if (creating && hasUnapprovedSuggestions) {
+        throw new Error("Review and approve each AI suggestion before creating the case.");
+      }
+      const path = creating
+        ? "/cases"
+        : `/cases/${encodeURIComponent(existingCase.id)}/assignment`;
+      const data = creating
+        ? {
+            inspection_id: inspection.inspection_id,
+            inspector: inspector.trim() || null,
+            due_date: dueDate,
+            checklist,
+          }
+        : { inspector, due_date: dueDate };
+      onSaved(await sendJson(path, creating ? "POST" : "PATCH", data));
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
-        <div className="brand">
-          <div className="brand-mark">
-            <ShieldCheck size={21} />
-          </div>
-          {sidebarOpen && (
-            <div>
-              <strong>FoodSafe</strong>
-              <small>INSPECTION OPERATIONS</small>
-            </div>
+    <div className="dialog-backdrop">
+      <section
+        className={`case-dialog${creating ? " case-creation-dialog" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="case-form-heading"
+      >
+        <h2 id="case-form-heading">
+          {creating ? "Create inspection case" : "Assign inspection case"}
+        </h2>
+        <p>
+          {creating
+            ? `${inspection.name} · Inspection ${inspection.inspection_id}. Review a checklist before scheduling a visit.`
+            : `Case ${existingCase.id}`}
+        </p>
+        <form className="case-form" onSubmit={submit}>
+          <label>
+            Inspector{creating ? " (optional)" : ""}
+            <input
+              autoFocus
+              required={!creating}
+              maxLength="100"
+              value={inspector}
+              onChange={(event) => setInspector(event.target.value)}
+              placeholder="Inspector name"
+            />
+          </label>
+          <label>
+            Due date
+            <input
+              type="date"
+              required
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+            />
+          </label>
+          {creating && (
+            <section aria-label="Case checklist">
+              <h3>Initial checklist</h3>
+              <p className="history-note">
+                AI suggestions are advisory. Edit, remove, or add items, then
+                approve each suggestion before creating the case.
+              </p>
+              <button
+                className="history-toggle"
+                type="button"
+                disabled={suggesting}
+                onClick={generateSuggestions}
+              >
+                {suggesting
+                  ? "Generating suggestions…"
+                  : "Generate AI suggestions"}
+              </button>
+              <ChecklistEditor
+                checklist={checklist}
+                setChecklist={setChecklist}
+              />
+              {hasUnapprovedSuggestions && (
+                <p className="history-message review-required" role="status">
+                  Approve or remove each AI suggestion to create this case.
+                </p>
+              )}
+            </section>
           )}
-          <button
-            className="collapse"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-          >
-            <PanelLeftClose size={16} />
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="case-form-actions">
+            <button
+              className="history-toggle"
+              type="button"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              className="primary-action"
+              type="submit"
+              disabled={
+                saving ||
+                (creating &&
+                  (suggesting ||
+                    checklist.length === 0 ||
+                    hasUnapprovedSuggestions))
+              }
+            >
+              {saving
+                ? "Saving…"
+                : creating
+                  ? "Create case"
+                  : "Save assignment"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+const CHECKLIST_STATUSES = [
+  "Not Verified",
+  "Completed",
+  "Partially Completed",
+  "Not Completed",
+];
+const MAX_CHECKLIST_ITEMS = 50;
+
+function ChecklistEditor({
+  checklist,
+  setChecklist,
+  readOnly = false,
+  showOutcome = false,
+}) {
+  function updateItem(index, field, value) {
+    setChecklist((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index
+          ? {
+              ...item,
+              [field]: value,
+              ...(item.suggested_by_ai &&
+              ["finding", "corrective_action"].includes(field)
+                ? { inspector_verified: false }
+                : {}),
+              ...(field === "status" && value !== "Completed"
+                ? { completion_verified: false }
+                : {}),
+            }
+          : item,
+      ),
+    );
+  }
+
+  return (
+    <div className="checklist-items">
+      {checklist.map((item, index) => (
+        <article className="checklist-item" key={index}>
+          <div className="checklist-item-heading">
+            <strong>
+              Item {index + 1}
+              {item.suggested_by_ai && (
+                <span className="suggestion-label">AI recommendation</span>
+              )}
+            </strong>
+            {!readOnly && (
+              <button
+                className="text-action"
+                type="button"
+                onClick={() =>
+                  setChecklist((current) =>
+                    current.filter((_, itemIndex) => itemIndex !== index),
+                  )
+                }
+              >
+                Remove
+              </button>
+            )}
+          </div>
+          <label>
+            Finding / item
+            <textarea
+              required
+              maxLength="500"
+              readOnly={readOnly}
+              value={item.finding}
+              onChange={(event) =>
+                updateItem(index, "finding", event.target.value)
+              }
+            />
+          </label>
+          <label>
+            Corrective action
+            <textarea
+              required
+              maxLength="1000"
+              readOnly={readOnly}
+              value={item.corrective_action}
+              onChange={(event) =>
+                updateItem(index, "corrective_action", event.target.value)
+              }
+            />
+          </label>
+          {showOutcome && (
+            <>
+              <label>
+                Checklist status
+                <select
+                  disabled={readOnly}
+                  value={item.status}
+                  onChange={(event) =>
+                    updateItem(index, "status", event.target.value)
+                  }
+                >
+                  {CHECKLIST_STATUSES.map((status) => (
+                    <option key={status}>{status}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="verification-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(item.completion_verified)}
+                  disabled={readOnly || item.status !== "Completed"}
+                  onChange={(event) =>
+                    updateItem(
+                      index,
+                      "completion_verified",
+                      event.target.checked,
+                    )
+                  }
+                />
+                Corrective action completed and verified
+              </label>
+              <label>
+                Item observations
+                <textarea
+                  maxLength="2000"
+                  readOnly={readOnly}
+                  required={
+                    !readOnly && item.status === "Partially Completed"
+                  }
+                  value={item.observations}
+                  onChange={(event) =>
+                    updateItem(index, "observations", event.target.value)
+                  }
+                  placeholder="Required when partially completed"
+                />
+              </label>
+            </>
+          )}
+          {item.suggested_by_ai && (
+            <label className="verification-check">
+              <input
+                type="checkbox"
+                checked={item.inspector_verified}
+                disabled={readOnly}
+                onChange={(event) =>
+                  updateItem(index, "inspector_verified", event.target.checked)
+                }
+              />
+              I reviewed and approve this recommendation
+            </label>
+          )}
+        </article>
+      ))}
+      {!readOnly && (
+        <button
+          className="history-toggle add-checklist-item"
+          type="button"
+          disabled={checklist.length >= MAX_CHECKLIST_ITEMS}
+          onClick={() =>
+            setChecklist((current) => [
+              ...current,
+              {
+                finding: "",
+                corrective_action: "",
+                status: "Not Verified",
+                observations: "",
+                suggested_by_ai: false,
+                inspector_verified: false,
+              },
+            ])
+          }
+        >
+          Add checklist item
+        </button>
+      )}
+      {checklist.length === 0 && (
+        <p className="history-message">
+          Generate recommendations or add a checklist item to continue.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CaseChecklistEditor({ caseItem, onClose, onSaved }) {
+  const [checklist, setChecklist] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [suggesting, setSuggesting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getJson(`/cases/${encodeURIComponent(caseItem.id)}/checklist`)
+      .then((result) => active && setChecklist(result))
+      .catch((requestError) => active && setError(requestError.message))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [caseItem.id]);
+
+  async function generateFollowupSuggestions() {
+    setSuggesting(true);
+    setError("");
+    try {
+      const suggestions = await getJson(
+        `/cases/${encodeURIComponent(caseItem.id)}/checklist-suggestions`,
+      );
+      if (suggestions.length > MAX_CHECKLIST_ITEMS) {
+        throw new Error(
+          `The generated checklist exceeds the ${MAX_CHECKLIST_ITEMS}-item limit.`,
+        );
+      }
+      setChecklist(suggestions);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  async function saveChecklist(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await sendJson(
+        `/cases/${encodeURIComponent(caseItem.id)}/checklist`,
+        "PUT",
+        { checklist },
+      );
+      onSaved();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const hasUnapprovedSuggestions = checklist.some(
+    (item) => item.suggested_by_ai && !item.inspector_verified,
+  );
+
+  return (
+    <div className="dialog-backdrop">
+      <section
+        className="case-dialog visit-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="case-checklist-heading"
+      >
+        <div className="visit-dialog-header">
+          <div>
+            <h2 id="case-checklist-heading">Case checklist</h2>
+            <p>
+              {caseItem.establishment} · Case {caseItem.id}
+            </p>
+          </div>
+          <button className="history-toggle" type="button" onClick={onClose}>
+            Close
           </button>
         </div>
-        <div className="workspace-label">WORKSPACE</div>
-        {nav.map((group) => (
-          <div className="nav-group" key={group.label}>
-            <div className="nav-label">{sidebarOpen ? group.label : "···"}</div>
-            {group.items.map(([label, Icon]) => (
+        <p className="history-note">
+          Update and approve this plan before scheduling the next visit.
+          Follow-up suggestions use outstanding findings from submitted visits
+          when available.
+        </p>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {loading ? (
+          <p className="history-message">Loading checklist…</p>
+        ) : (
+          <form onSubmit={saveChecklist}>
+            <button
+              className="history-toggle"
+              type="button"
+              disabled={suggesting}
+              onClick={generateFollowupSuggestions}
+            >
+              {suggesting
+                ? "Generating suggestions…"
+                : "Generate follow-up suggestions"}
+            </button>
+            <ChecklistEditor
+              checklist={checklist}
+              setChecklist={setChecklist}
+            />
+            {hasUnapprovedSuggestions && (
+              <p className="history-message review-required" role="status">
+                Review and approve each AI suggestion before saving the
+                checklist.
+              </p>
+            )}
+            <div className="case-form-actions visit-actions">
               <button
-                key={label}
-                className={`nav-item ${page === label ? "active" : ""}`}
-                onClick={() => go(label)}
-                title={label}
+                className="primary-action"
+                type="submit"
+                disabled={
+                  saving ||
+                  suggesting ||
+                  checklist.length === 0 ||
+                  hasUnapprovedSuggestions
+                }
               >
-                <Icon size={18} />
-                {sidebarOpen && <span>{label}</span>}
-                {sidebarOpen && label === "Compliance cases" && <em>12</em>}
+                {saving ? "Saving…" : "Save checklist"}
               </button>
-            ))}
-          </div>
-        ))}
-        <div className="sidebar-bottom">
-          <div className="help-card">
-            <div className="help-icon">
-              <Activity size={17} />
             </div>
-            {sidebarOpen && (
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function CaseSupervisorReview({ caseItem, onClose, onReviewed }) {
+  const [review, setReview] = useState(null);
+  const [reviewer, setReviewer] = useState("");
+  const [reviewNotes, setReviewNotes] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getJson(`/cases/${encodeURIComponent(caseItem.id)}/supervisor-review`)
+      .then((result) => active && setReview(result))
+      .catch((requestError) => active && setError(requestError.message))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [caseItem.id]);
+
+  async function submitReview(decision) {
+    setSaving(true);
+    setError("");
+    try {
+      await sendJson(
+        `/cases/${encodeURIComponent(caseItem.id)}/supervisor-review`,
+        "POST",
+        {
+          reviewed_by: reviewer.trim(),
+          review_notes: reviewNotes.trim(),
+          decision,
+        },
+      );
+      onReviewed();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleReview(event, decision) {
+    event.preventDefault();
+    submitReview(decision);
+  }
+
+  return (
+    <div className="dialog-backdrop">
+      <section
+        className="case-dialog visit-dialog"
+        role="dialog"
+        aria-modal="true"
+      aria-labelledby="supervisor-review-heading"
+      >
+        <div className="visit-dialog-header">
+          <div>
+            <h2 id="supervisor-review-heading">Supervisor review</h2>
+            <p>
+              {caseItem.establishment} · Case {caseItem.id}
+            </p>
+          </div>
+          <button className="history-toggle" type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+        <p className="history-note">
+          Review the most recent visit and either approve case closure or
+          request follow-up work. Decisions are recorded before Kafka applies
+          the next case state.
+        </p>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {loading ? (
+          <p className="history-message">Loading visit evidence…</p>
+        ) : (
+          review && (
+            <>
+              <div className="visit-detail-heading">
+                <div>
+                  <strong>
+                    {review.visit.visit_type} visit · {review.visit.visit_date}
+                  </strong>
+                  <span className="secondary">
+                    Submitted {review.visit.submitted_at}
+                  </span>
+                </div>
+              </div>
+              <ChecklistEditor
+                checklist={review.visit.checklist}
+                setChecklist={() => {}}
+                readOnly
+                showOutcome
+              />
+              <p className="closure-observations">
+                <strong>Visit observations</strong>
+                <span>{review.visit.observations || "None recorded."}</span>
+              </p>
+              <form
+                className="closure-review-form"
+                onSubmit={(event) => handleReview(event, "approve")}
+              >
+                <label>
+                  Reviewer
+                  <input
+                    autoFocus
+                    required
+                    maxLength="100"
+                    value={reviewer}
+                    onChange={(event) => setReviewer(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Review notes
+                  <textarea
+                    required
+                    maxLength="2000"
+                    value={reviewNotes}
+                    onChange={(event) => setReviewNotes(event.target.value)}
+                    placeholder="Summarize your review and next steps"
+                  />
+                </label>
+                <div className="case-form-actions visit-actions">
+                  <button
+                    className="history-toggle"
+                    type="button"
+                    onClick={(event) => handleReview(event, "request_followup")}
+                    disabled={saving || !reviewer.trim() || !reviewNotes.trim()}
+                  >
+                    {saving ? "Saving…" : "Request follow-up"}
+                  </button>
+                  <button
+                    className="primary-action"
+                    type="submit"
+                    onClick={(event) => handleReview(event, "approve")}
+                    disabled={saving || !reviewer.trim() || !reviewNotes.trim()}
+                  >
+                    {saving ? "Saving…" : "Approve closure"}
+                  </button>
+                </div>
+              </form>
+            </>
+          )
+        )}
+      </section>
+    </div>
+  );
+}
+
+function VisitManager({ caseItem, onClose, onChanged }) {
+  const [visits, setVisits] = useState([]);
+  const [visit, setVisit] = useState(null);
+  const [visitType, setVisitType] = useState("Scheduled");
+  const [visitDate, setVisitDate] = useState(() => {
+    const today = new Date();
+    return [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+  });
+  const [checklist, setChecklist] = useState([]);
+  const [observations, setObservations] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getJson(`/cases/${encodeURIComponent(caseItem.id)}/visits`)
+      .then((result) => active && setVisits(result))
+      .catch((requestError) => active && setError(requestError.message))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [caseItem.id]);
+
+  async function startVisit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const created = await sendJson(
+        `/cases/${encodeURIComponent(caseItem.id)}/visits`,
+        "POST",
+        { visit_type: visitType, visit_date: visitDate },
+      );
+      setVisit(created);
+      setChecklist(created.checklist);
+      setObservations("");
+      setVisits((current) => [created, ...current]);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function openVisit(visitId) {
+    setError("");
+    try {
+      const result = await getJson(`/visits/${encodeURIComponent(visitId)}`);
+      setVisit(result);
+      setChecklist(result.checklist);
+      setObservations(result.observations);
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
+  async function startWork() {
+    setSaving(true);
+    setError("");
+    try {
+      const started = await sendJson(
+        `/visits/${encodeURIComponent(visit.visit_id)}/start`,
+        "POST",
+        {},
+      );
+      setVisit(started);
+      setVisits((current) =>
+        current.map((item) =>
+          item.visit_id === started.visit_id ? { ...item, ...started } : item,
+        ),
+      );
+      onChanged();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveVisit(submit) {
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await sendJson(
+        `/visits/${encodeURIComponent(visit.visit_id)}${submit ? "/submit" : ""}`,
+        submit ? "POST" : "PUT",
+        { observations, checklist },
+      );
+      setVisit(saved);
+      setChecklist(saved.checklist);
+      setObservations(saved.observations);
+      setVisits((current) =>
+        current.map((item) =>
+          item.visit_id === saved.visit_id ? { ...item, ...saved } : item,
+        ),
+      );
+      onChanged();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const readOnly = visit?.status === "Submitted";
+  const hasUnapprovedSuggestions = checklist.some(
+    (item) => item.suggested_by_ai && !item.inspector_verified,
+  );
+
+  return (
+    <div className="dialog-backdrop">
+      <section
+        className="case-dialog visit-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="visits-heading"
+      >
+        <div className="visit-dialog-header">
+          <div>
+            <h2 id="visits-heading">Inspection visits</h2>
+            <p>
+              {caseItem.establishment} · Case {caseItem.id}
+            </p>
+          </div>
+          <button className="history-toggle" type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {visit ? (
+          <section aria-label="Visit checklist">
+            <div className="visit-detail-heading">
+              <div>
+                <strong>
+                  {visit.visit_type} visit · {visit.visit_date}
+                </strong>
+                <span className="secondary">Status: {visit.status}</span>
+              </div>
+              <button
+                className="history-toggle"
+                type="button"
+                onClick={() => setVisit(null)}
+              >
+                All visits
+              </button>
+            </div>
+            <p className="history-note">
+              Checklist recommendations are reviewed before the visit is
+              scheduled. Record the visit outcome for each item below.
+            </p>
+            <ChecklistEditor
+              checklist={checklist}
+              setChecklist={setChecklist}
+              readOnly={readOnly}
+              showOutcome
+            />
+
+            <label className="visit-observations">
+              Visit observations
+              <textarea
+                maxLength="5000"
+                readOnly={readOnly}
+                value={observations}
+                onChange={(event) => setObservations(event.target.value)}
+              />
+            </label>
+
+            {!readOnly && (
               <>
-                <strong>System status</strong>
-                <span>
-                  <i /> All services operational
-                </span>
+                <div className="case-form-actions visit-actions">
+                  <button
+                    className="history-toggle"
+                    type="button"
+                    disabled={saving || checklist.length === 0}
+                    onClick={() => saveVisit(false)}
+                  >
+                    Save draft
+                  </button>
+                  <button
+                    className="primary-action"
+                    type="button"
+                    disabled={
+                        saving ||
+                        checklist.length === 0 ||
+                        hasUnapprovedSuggestions ||
+                        visit.status !== "In Progress"
+                    }
+                    onClick={() => saveVisit(true)}
+                  >
+                    {saving ? "Saving…" : "Submit visit"}
+                  </button>
+                  {visit.status === "Draft" && (
+                    <button
+                      className="primary-action"
+                      type="button"
+                      disabled={saving}
+                      onClick={startWork}
+                    >
+                      {saving ? "Starting…" : "Start work"}
+                    </button>
+                  )}
+                </div>
               </>
             )}
-          </div>
-          <div className="user-mini">
-            <div className="avatar">MP</div>
-            {sidebarOpen && (
-              <div className="user-meta">
-                <strong>Maya Patel</strong>
-                <small>Inspection Supervisor</small>
+          </section>
+        ) : (
+          <>
+            <form className="new-visit-form" onSubmit={startVisit}>
+              <label>
+                Visit type
+                <select
+                  value={visitType}
+                  onChange={(event) => setVisitType(event.target.value)}
+                >
+                  <option>Scheduled</option>
+                  <option>Surprise</option>
+                </select>
+              </label>
+              <label>
+                Visit date
+                <input
+                  type="date"
+                  required
+                  value={visitDate}
+                  onChange={(event) => setVisitDate(event.target.value)}
+                />
+              </label>
+              <button className="primary-action" type="submit" disabled={saving}>
+                {saving ? "Scheduling…" : "Schedule visit"}
+              </button>
+            </form>
+
+            <h3>Previous visits</h3>
+            {loading ? (
+              <p className="history-message">Loading visits…</p>
+            ) : visits.length === 0 ? (
+              <p className="history-message">No visits recorded for this case.</p>
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Visit</th>
+                      <th scope="col">Date</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Checklist</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visits.map((item) => (
+                      <tr key={item.visit_id}>
+                        <td>{item.visit_type}</td>
+                        <td>{item.visit_date}</td>
+                        <td>{item.status}</td>
+                        <td>
+                          <button
+                            className="history-toggle"
+                            type="button"
+                            onClick={() => openVisit(item.visit_id)}
+                          >
+                            {item.status === "Draft" ? "Edit draft" : "View"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
-            {sidebarOpen && <MoreHorizontal size={18} />}
-          </div>
-        </div>
-      </aside>
-      <main className="main">
-        <header className="topbar">
-          <div className="breadcrumbs">
-            <span>FoodSafe</span>
-            <ChevronRight size={14} />
-            <strong>{pageTitle}</strong>
-          </div>
-          <div className="top-actions">
-            <div className="role-switch">
-              <span>View as</span>
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
-                <option>Inspection Supervisor</option>
-                <option>Food Safety Inspector</option>
-                <option>Department Administrator</option>
-              </select>
-            </div>
-            <button
-              className="icon-btn"
-              onClick={() => notify("You’re all caught up")}
-            >
-              <Bell size={18} />
-              <i />
-            </button>
-            <div className="top-avatar">MP</div>
-          </div>
-        </header>
-        <div className="content">
-          {page === "Overview" && (
-            <Dashboard
-              go={go}
-              setSelectedCase={setSelectedCase}
-              cases={cases}
-              notify={notify}
-            />
-          )}
-          {page === "Compliance cases" && (
-            <CasesPage
-              cases={filteredCases}
-              query={query}
-              setQuery={setQuery}
-              statusFilter={statusFilter}
-              setStatusFilter={setStatusFilter}
-              setSelectedCase={setSelectedCase}
-              go={go}
-              openCreate={() => setModal("create")}
-            />
-          )}
-          {page === "Establishments" && (
-            <EstablishmentsPage
-              items={filteredEst}
-              query={query}
-              setQuery={setQuery}
-              setSelectedEst={setSelectedEst}
-              go={go}
-            />
-          )}
-          {page === "Establishment profile" && (
-            <EstablishmentProfile
-              est={selectedEst}
-              go={go}
-              openCreate={() => {
-                setCaseForm((f) => ({ ...f, establishment: selectedEst.name }));
-                setModal("create");
-              }}
-            />
-          )}
-          {page === "Case detail" && (
-            <CaseDetail
-              item={selectedCase}
-              actions={actions}
-              updateAction={updateAction}
-              setModal={setModal}
-              go={go}
-              notify={notify}
-              setTab={setTab}
-              tab={tab}
-            />
-          )}
-          {page === "My inspections" && (
-            <MyInspections
-              cases={cases}
-              setSelectedCase={setSelectedCase}
-              go={go}
-              setModal={setModal}
-            />
-          )}
-          {page === "Analytics" && <Analytics />}
-          {page === "Users & roles" && <UsersPage />}
-          {page === "Settings" && <SettingsPage />}
-        </div>
-      </main>
-      {modal === "create" && (
-        <Modal title="Create compliance case" onClose={() => setModal("")} wide>
-          <div className="modal-intro">
-            Create an internal case from reviewed historical inspection
-            findings. This does not imply the historical violation is currently
-            unresolved.
-          </div>
-          <div className="form-grid">
-            <label className="field full">
-              Establishment
-              <select
-                value={caseForm.establishment}
-                onChange={(e) =>
-                  setCaseForm({ ...caseForm, establishment: e.target.value })
-                }
-              >
-                {establishments.map((e) => (
-                  <option>{e.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              Priority
-              <select
-                value={caseForm.priority}
-                onChange={(e) =>
-                  setCaseForm({ ...caseForm, priority: e.target.value })
-                }
-              >
-                <option>High</option>
-                <option>Medium</option>
-                <option>Low</option>
-              </select>
-            </label>
-            <label className="field">
-              Assign inspector
-              <select
-                value={caseForm.inspector}
-                onChange={(e) =>
-                  setCaseForm({ ...caseForm, inspector: e.target.value })
-                }
-              >
-                <option>Maya Patel</option>
-                <option>Daniel Brooks</option>
-                <option>Ethan Chen</option>
-              </select>
-            </label>
-            <label className="field">
-              Target follow-up date
-              <input
-                type="date"
-                value={caseForm.due}
-                onChange={(e) =>
-                  setCaseForm({ ...caseForm, due: e.target.value })
-                }
-              />
-            </label>
-            <label className="field full">
-              Reason for case
-              <textarea
-                value={caseForm.reason}
-                onChange={(e) =>
-                  setCaseForm({ ...caseForm, reason: e.target.value })
-                }
-              />
-            </label>
-          </div>
-          <div className="modal-footer">
-            <Button kind="ghost" onClick={() => setModal("")}>
-              Cancel
-            </Button>
-            <Button onClick={createCase}>
-              Create case <ArrowRight size={15} />
-            </Button>
-          </div>
-        </Modal>
-      )}
-      {modal === "visit" && (
-        <Modal title="Record follow-up visit" onClose={() => setModal("")} wide>
-          <div className="modal-intro">
-            Record outcomes for each corrective-action item. Surprise visits are
-            recorded as a visit type within this existing case.
-          </div>
-          <div className="visit-meta">
-            <label className="field">
-              Visit type
-              <select
-                value={visitType}
-                onChange={(e) => setVisitType(e.target.value)}
-              >
-                <option>Scheduled</option>
-                <option>Surprise</option>
-              </select>
-            </label>
-            <label className="field">
-              Visit date
-              <input type="date" defaultValue="2026-11-30" />
-            </label>
-            <label className="field">
-              Inspector
-              <input value="Maya Patel" readOnly />
-            </label>
-          </div>
-          <div className="visit-action-list">
-            {actions.map((a) => (
-              <div className="visit-action" key={a.id}>
-                <div>
-                  <strong>{a.title}</strong>
-                  <small>
-                    {a.category} · {a.source}
-                  </small>
-                </div>
-                <select
-                  value={a.status}
-                  onChange={(e) => updateAction(a.id, "status", e.target.value)}
-                >
-                  <option>Completed</option>
-                  <option>Partially Completed</option>
-                  <option>Not Completed</option>
-                  <option>Not Verified</option>
-                </select>
-                <textarea
-                  placeholder="Observation (required for partially completed items)"
-                  value={a.note}
-                  onChange={(e) => updateAction(a.id, "note", e.target.value)}
-                />
-              </div>
-            ))}
-          </div>
-          <label className="field full">
-            Visit observations
-            <textarea placeholder="Record overall observations, evidence references, and any new findings..." />
-          </label>
-          <div className="modal-footer">
-            <Button kind="ghost" onClick={() => setModal("")}>
-              Cancel
-            </Button>
-            <Button onClick={submitVisit}>
-              Submit visit <Send size={15} />
-            </Button>
-          </div>
-        </Modal>
-      )}
-      {modal === "close" && (
-        <Modal title="Close compliance case?" onClose={() => setModal("")}>
-          <p className="modal-intro">
-            Confirm that the latest visit outcome has been reviewed and no
-            further follow-up or escalation is required.
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function HistoricEstablishments({ onCaseChanged }) {
+  const [query, setQuery] = useState("");
+  const [establishments, setEstablishments] = useState([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [expandedKey, setExpandedKey] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [violationSummaries, setViolationSummaries] = useState({});
+  const [summaryErrors, setSummaryErrors] = useState({});
+  const [summarizingInspectionId, setSummarizingInspectionId] = useState(null);
+  const [caseForm, setCaseForm] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    const search = query.trim();
+
+    if (search.length < 2) {
+      setEstablishments([]);
+      setHasMore(false);
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    const timeout = setTimeout(async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const result = await getJson(
+          `/establishments/search?q=${encodeURIComponent(search)}&limit=${ESTABLISHMENTS_PAGE_SIZE}&offset=${offset}`,
+        );
+        if (active) {
+          setEstablishments((current) =>
+            offset === 0
+              ? result.establishments
+              : [...current, ...result.establishments],
+          );
+          setHasMore(result.has_more);
+        }
+      } catch (requestError) {
+        if (active) {
+          setError(requestError.message);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
+  }, [query, offset]);
+
+  useEffect(() => {
+    if (expandedKey === null) return;
+    let active = true;
+    setHistory([]);
+    setHistoryLoading(true);
+    setHistoryError("");
+    getJson(`/establishments/${expandedKey}/inspections`)
+      .then((result) => active && setHistory(result))
+      .catch((requestError) => {
+        if (active) setHistoryError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [expandedKey]);
+
+  function updateQuery(value) {
+    setQuery(value);
+    setOffset(0);
+    setEstablishments([]);
+    setHasMore(false);
+    setLoading(value.trim().length >= 2);
+    setExpandedKey(null);
+    setError("");
+  }
+
+  async function summarizeInspection(inspectionId) {
+    setSummarizingInspectionId(inspectionId);
+    setSummaryErrors((current) => ({ ...current, [inspectionId]: "" }));
+    try {
+      const result = await sendJson(
+        `/inspections/${inspectionId}/violation-summary`,
+        "POST",
+        {},
+      );
+      setViolationSummaries((current) => ({
+        ...current,
+        [inspectionId]: result,
+      }));
+    } catch (requestError) {
+      setSummaryErrors((current) => ({
+        ...current,
+        [inspectionId]: requestError.message,
+      }));
+    } finally {
+      setSummarizingInspectionId(null);
+    }
+  }
+
+  return (
+    <section className="case-section" aria-labelledby="history-heading">
+      <div className="section-header">
+        <div>
+          <h2 id="history-heading">Historic establishments</h2>
+          <p>
+            Search Gold-layer inspection history by name, address, license, or
+            establishment ID.
           </p>
-          <div className="modal-footer">
-            <Button kind="ghost" onClick={() => setModal("")}>
-              Go back
-            </Button>
-            <Button onClick={closeCase}>Confirm closure</Button>
-          </div>
-        </Modal>
-      )}
-      {toast && (
-        <div className="toast">
-          <CheckCircle2 size={17} />
-          {toast}
         </div>
+        <label className="search">
+          <span className="visually-hidden">Search establishments</span>
+          <input
+            type="search"
+            placeholder="Name, address, license, or ID"
+            value={query}
+            onChange={(event) => updateQuery(event.target.value)}
+          />
+        </label>
+      </div>
+
+      <p className="history-note">
+        Historical Gold inspections predate FoodGuard cases. New cases will be
+        linked to individual inspections.
+      </p>
+
+      {error && (
+        <p className="error" role="alert">
+          Could not search establishments: {error}. Check that the API is
+          running.
+        </p>
       )}
-    </div>
-  );
-}
-function PageHeader({ eyebrow, title, desc, children }) {
-  return (
-    <div className="page-header">
-      <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1>{title}</h1>
-        <p>{desc}</p>
-      </div>
-      <div className="header-buttons">{children}</div>
-    </div>
-  );
-}
-function Dashboard({ go, setSelectedCase, cases, notify }) {
-  return (
-    <>
-      <PageHeader
-        eyebrow="MONDAY, NOVEMBER 30, 2026"
-        title="Good morning, Maya"
-        desc="Here’s what’s happening across your food safety operations."
-      >
-        <Button
-          kind="secondary"
-          icon={Download}
-          onClick={() => notify("Report export prepared")}
-        >
-          Export report
-        </Button>
-        <Button icon={Plus} onClick={() => go("Establishments")}>
-          New compliance case
-        </Button>
-      </PageHeader>
-      <div className="stat-grid">
-        {[
-          ["Open cases", "24", "+8.2% vs last month", ClipboardList, "blue"],
-          [
-            "Awaiting follow-up",
-            "08",
-            "3 due this week",
-            CalendarDays,
-            "amber",
-          ],
-          ["Overdue actions", "06", "2 high priority", AlertCircle, "red"],
-          ["Cases closed", "18", "+12.5% vs last month", CheckCircle2, "green"],
-        ].map(([l, v, d, I, t]) => (
-          <div className="stat-card">
-            <div className="stat-top">
-              <span>{l}</span>
-              <div className={`stat-icon ${t}`}>
-                <I size={18} />
-              </div>
-            </div>
-            <div className="stat-value">{v}</div>
-            <div className="stat-foot">{d}</div>
-          </div>
-        ))}
-      </div>
-      <div className="dashboard-grid">
-        <section className="panel main-panel">
-          <div className="panel-head">
-            <div>
-              <h2>Cases requiring attention</h2>
-              <p>Prioritized work across your department</p>
-            </div>
-            <button
-              className="text-link"
-              onClick={() => go("Compliance cases")}
-            >
-              View all cases <ArrowRight size={14} />
-            </button>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>CASE / ESTABLISHMENT</th>
-                  <th>STATUS</th>
-                  <th>INSPECTOR</th>
-                  <th>DUE DATE</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {cases.slice(0, 4).map((c) => (
-                  <tr
-                    onClick={() => {
-                      setSelectedCase(c);
-                      go("Case detail");
-                    }}
-                  >
+
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Establishment</th>
+              <th scope="col">Facility type</th>
+              <th scope="col">Last inspection</th>
+              <th scope="col">Risk</th>
+              <th scope="col">Latest result</th>
+              <th scope="col">Inspections</th>
+              <th scope="col">History</th>
+            </tr>
+          </thead>
+          <tbody>
+            {establishments.map((establishment) => {
+              const isExpanded =
+                expandedKey === establishment.establishment_key;
+
+              return (
+                <Fragment key={establishment.establishment_key}>
+                  <tr>
                     <td>
-                      <strong>{c.id}</strong>
-                      <span>{c.establishment}</span>
+                      <strong>{establishment.name}</strong>
+                      <span className="secondary">
+                        {establishment.license_no ||
+                          establishment.establishment_key}
+                        {establishment.address && ` · ${establishment.address}`}
+                      </span>
                     </td>
+                    <td>{establishment.facility_type || "—"}</td>
+                    <td>{establishment.last_inspection_date || "—"}</td>
                     <td>
-                      <Badge
-                        tone={
-                          c.status === "Closed"
-                            ? "green"
-                            : c.status === "Under review"
-                              ? "purple"
-                              : c.status === "In progress"
-                                ? "blue"
-                                : "amber"
+                      <span
+                        className={`tag risk-${establishment.risk.toLowerCase()}`}
+                      >
+                        {establishment.risk}
+                      </span>
+                    </td>
+                    <td>{establishment.latest_result || "—"}</td>
+                    <td>{establishment.inspection_count}</td>
+                    <td>
+                      <button
+                        className="history-toggle"
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setExpandedKey(
+                            isExpanded ? null : establishment.establishment_key,
+                          )
                         }
                       >
-                        {c.status}
-                      </Badge>
-                    </td>
-                    <td>{c.inspector}</td>
-                    <td>{c.due}</td>
-                    <td>
-                      <ChevronRight size={16} className="muted" />
+                        {isExpanded ? "Hide" : "View"}
+                      </button>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <section className="panel activity-panel">
-          <div className="panel-head">
-            <div>
-              <h2>Recent activity</h2>
-              <p>Latest updates from your team</p>
-            </div>
-            <button className="icon-btn">
-              <MoreHorizontal size={18} />
-            </button>
-          </div>
-          <div className="activity-list">
-            {[
-              [
-                CheckCircle2,
-                "Visit submitted",
-                "Daniel Brooks submitted a follow-up visit",
-                "12 min ago",
-                "green",
-              ],
-              [
-                UserRound,
-                "Inspector assigned",
-                "Maya Patel assigned to CS-2026-0148",
-                "1 hr ago",
-                "blue",
-              ],
-              [
-                Sparkles,
-                "AI analysis ready",
-                "Draft actions generated for Harbor & Grain",
-                "2 hrs ago",
-                "purple",
-              ],
-              [
-                Plus,
-                "Case created",
-                "CS-2026-0148 created by you",
-                "Yesterday",
-                "amber",
-              ],
-            ].map(([I, t, d, time, c]) => (
-              <div className="activity-item">
-                <div className={`activity-icon ${c}`}>
-                  <I size={15} />
-                </div>
-                <div>
-                  <strong>{t}</strong>
-                  <p>{d}</p>
-                  <small>{time}</small>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-      <div className="bottom-grid">
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Follow-up schedule</h2>
-              <p>Upcoming visits and deadlines</p>
-            </div>
-            <button className="text-link" onClick={() => go("My inspections")}>
-              Open schedule <ArrowRight size={14} />
-            </button>
-          </div>
-          <div className="schedule-row">
-            <div className="date-tile">
-              <b>02</b>
-              <small>DEC</small>
-            </div>
-            <div className="schedule-info">
-              <strong>Harbor & Grain Kitchen</strong>
-              <span>Scheduled follow-up · Maya Patel</span>
-            </div>
-            <Badge tone="amber">High priority</Badge>
-          </div>
-          <div className="schedule-row">
-            <div className="date-tile">
-              <b>03</b>
-              <small>DEC</small>
-            </div>
-            <div className="schedule-info">
-              <strong>West Loop Noodle House</strong>
-              <span>Follow-up visit · Daniel Brooks</span>
-            </div>
-            <Badge tone="blue">In progress</Badge>
-          </div>
-        </section>
-        <section className="panel insight-card">
-          <div className="insight-title">
-            <div className="stat-icon purple">
-              <Sparkles size={18} />
-            </div>
-            <span>AI INSIGHT</span>
-            <Badge tone="purple">Advisory</Badge>
-          </div>
-          <h3>Temperature control is a recurring concern</h3>
-          <p>
-            Across your recent cases, temperature-control violations appear
-            repeatedly. Consider prioritizing verification of holding
-            temperatures during upcoming visits.
-          </p>
-          <button className="text-link" onClick={() => go("Analytics")}>
-            Explore violation trends <ArrowRight size={14} />
-          </button>
-        </section>
-      </div>
-    </>
-  );
-}
-function CasesPage({
-  cases,
-  query,
-  setQuery,
-  statusFilter,
-  setStatusFilter,
-  setSelectedCase,
-  go,
-  openCreate,
-}) {
-  return (
-    <>
-      <PageHeader
-        eyebrow="CASE MANAGEMENT"
-        title="Compliance cases"
-        desc="Create, assign, and monitor corrective-action workflows."
-      >
-        <Button icon={Plus} onClick={openCreate}>
-          Create case
-        </Button>
-      </PageHeader>
-      <div className="toolbar">
-        <div className="searchbox">
-          <Search size={17} />
-          <input
-            placeholder="Search by case, establishment or inspector..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option>All cases</option>
-          {[
-            "Draft checklist",
-            "Awaiting visit",
-            "In progress",
-            "Under review",
-            "Closed",
-          ].map((x) => (
-            <option>{x}</option>
-          ))}
-        </select>
-        <Button kind="secondary" icon={SlidersHorizontal}>
-          Filters
-        </Button>
-      </div>
-      <div className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>
-              All cases <span className="count">{cases.length}</span>
-            </h2>
-            <p>Operational cases created by authorized department users</p>
-          </div>
-          <Button kind="ghost" icon={Download} small>
-            Export
-          </Button>
-        </div>
-        <div className="table-wrap">
-          <table className="wide-table">
-            <thead>
-              <tr>
-                <th>CASE ID</th>
-                <th>ESTABLISHMENT</th>
-                <th>PRIORITY</th>
-                <th>STATUS</th>
-                <th>ASSIGNED INSPECTOR</th>
-                <th>ACTION ITEMS</th>
-                <th>DUE DATE</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {cases.map((c) => (
-                <tr
-                  onClick={() => {
-                    setSelectedCase(c);
-                    go("Case detail");
-                  }}
-                >
-                  <td>
-                    <strong className="linkish">{c.id}</strong>
-                    <small>{c.updated}</small>
-                  </td>
-                  <td>
-                    <strong>{c.establishment}</strong>
-                    <small>{c.address}</small>
-                  </td>
-                  <td>
-                    <Badge
-                      tone={
-                        c.priority === "High"
-                          ? "red"
-                          : c.priority === "Medium"
-                            ? "amber"
-                            : "gray"
-                      }
-                    >
-                      {c.priority}
-                    </Badge>
-                  </td>
-                  <td>
-                    <Badge
-                      tone={
-                        c.status === "Closed"
-                          ? "green"
-                          : c.status === "Under review"
-                            ? "purple"
-                            : c.status === "In progress"
-                              ? "blue"
-                              : "amber"
-                      }
-                    >
-                      {c.status}
-                    </Badge>
-                  </td>
-                  <td>{c.inspector}</td>
-                  <td>
-                    <div className="progress-cell">
-                      <span>
-                        {c.done}/{c.actions || "—"}
-                      </span>
-                      <div className="progress">
-                        <i
-                          style={{
-                            width: `${c.actions ? (c.done / c.actions) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td>{c.due}</td>
-                  <td>
-                    <ChevronRight size={16} className="muted" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {cases.length === 0 && (
-            <div className="empty">No cases match your search.</div>
-          )}
-        </div>
-        <div className="table-footer">
-          Showing {cases.length} cases <span>Updated just now</span>
-        </div>
-      </div>
-    </>
-  );
-}
-function EstablishmentsPage({ items, query, setQuery, setSelectedEst, go }) {
-  return (
-    <>
-      <PageHeader
-        eyebrow="HISTORICAL DATA"
-        title="Establishments"
-        desc="Search Chicago food establishments and review their inspection history."
-      />
-      <div className="toolbar">
-        <div className="searchbox">
-          <Search size={17} />
-          <input
-            placeholder="Search name, address or establishment ID..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <Button kind="secondary" icon={Filter}>
-          Filters
-        </Button>
-      </div>
-      <div className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>
-              Search results <span className="count">{items.length}</span>
-            </h2>
-            <p>Historical inspection records · July 2018 onward</p>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ESTABLISHMENT</th>
-                <th>TYPE</th>
-                <th>RISK INDICATOR</th>
-                <th>LAST INSPECTION</th>
-                <th>LAST RESULT</th>
-                <th>INSPECTIONS</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((e) => (
-                <tr
-                  onClick={() => {
-                    setSelectedEst(e);
-                    go("Establishment profile");
-                  }}
-                >
-                  <td>
-                    <strong className="linkish">{e.name}</strong>
-                    <small>
-                      {e.id} · {e.address}
-                    </small>
-                  </td>
-                  <td>{e.type}</td>
-                  <td>
-                    <Risk score={e.score} label={e.risk} />
-                  </td>
-                  <td>{e.last}</td>
-                  <td>
-                    <Badge tone={e.result === "Fail" ? "red" : "green"}>
-                      {e.result}
-                    </Badge>
-                  </td>
-                  <td>{e.inspections}</td>
-                  <td>
-                    <ChevronRight size={16} className="muted" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="table-footer">
-          Historical records are not evidence of a currently unresolved
-          violation.
-        </div>
-      </div>
-    </>
-  );
-}
-function Risk({ score, label }) {
-  return (
-    <div className="risk">
-      <span className={`risk-dot ${label.toLowerCase()}`} />
-      <span>{label}</span>
-      <small>{score}/100</small>
-    </div>
-  );
-}
-function EstablishmentProfile({ est, go, openCreate }) {
-  return (
-    <>
-      <button className="back-link" onClick={() => go("Establishments")}>
-        <ArrowLeft size={15} /> Back to establishments
-      </button>
-      <PageHeader
-        eyebrow={est.id}
-        title={est.name}
-        desc={
-          <>
-            <MapPin size={14} /> {est.address}
-          </>
-        }
-      >
-        <Button kind="secondary" icon={Download}>
-          Export history
-        </Button>
-        <Button icon={Plus} onClick={openCreate}>
-          Create compliance case
-        </Button>
-      </PageHeader>
-      <div className="profile-stats">
-        <div className="panel profile-stat">
-          <span>Historical risk indicator</span>
-          <Risk score={est.score} label={est.risk} />
-          <small>Based on available historical records</small>
-        </div>
-        <div className="panel profile-stat">
-          <span>Total inspections</span>
-          <b>{est.inspections}</b>
-          <small>Since July 2018</small>
-        </div>
-        <div className="panel profile-stat">
-          <span>Last inspection</span>
-          <b>{est.last}</b>
-          <small>
-            <Badge tone={est.result === "Fail" ? "red" : "green"}>
-              {est.result}
-            </Badge>
-          </small>
-        </div>
-        <div className="panel profile-stat">
-          <span>Recorded violations</span>
-          <b>{est.violations}</b>
-          <small>Across historical inspections</small>
-        </div>
-      </div>
-      <div className="two-col">
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Inspection history</h2>
-              <p>Historical outcomes from Chicago Food Inspections dataset</p>
-            </div>
-          </div>
-          {[
-            ["Oct 22, 2026", "Canvass", "Fail", "6 violations"],
-            ["May 14, 2026", "Canvass", "Pass", "1 violation"],
-            ["Nov 08, 2025", "Canvass", "Pass", "0 violations"],
-            ["Aug 19, 2025", "Canvass", "Fail", "3 violations"],
-          ].map((x) => (
-            <div className="history-row">
-              <div className="history-date">
-                <History size={16} />
-                <strong>{x[0]}</strong>
-              </div>
-              <span>{x[1]}</span>
-              <Badge tone={x[2] === "Fail" ? "red" : "green"}>{x[2]}</Badge>
-              <small>{x[3]}</small>
-              <button className="icon-btn">
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          ))}
-        </section>
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Historical context</h2>
-              <p>Patterns to review before creating a case</p>
-            </div>
-            <Badge tone="purple">AI advisory</Badge>
-          </div>
-          <div className="ai-summary">
-            <Sparkles size={17} />
-            <p>
-              Recent records show repeated concerns related to temperature
-              control and food handling. Review the underlying inspection
-              reports before determining whether a new operational case is
-              appropriate.
-            </p>
-          </div>
-          <div className="mini-metric">
-            <span>Most frequent category</span>
-            <strong>Temperature control</strong>
-          </div>
-          <div className="mini-metric">
-            <span>Recent repeat pattern</span>
-            <strong>2 occurrences in 12 months</strong>
-          </div>
-          <small className="disclaimer">
-            Historical patterns do not establish current non-compliance.
-          </small>
-        </section>
-      </div>
-    </>
-  );
-}
-function CaseDetail({
-  item,
-  actions,
-  updateAction,
-  setModal,
-  go,
-  notify,
-  setTab,
-  tab,
-}) {
-  return (
-    <>
-      <button className="back-link" onClick={() => go("Compliance cases")}>
-        <ArrowLeft size={15} /> Back to cases
-      </button>
-      <div className="case-heading">
-        <div>
-          <div className="eyebrow">
-            {item.id} <span className="dot-sep">·</span>{" "}
-            <Badge tone={item.status === "Closed" ? "green" : "blue"}>
-              {item.status}
-            </Badge>
-          </div>
-          <h1>{item.establishment}</h1>
-          <p>
-            <MapPin size={14} /> {item.address}, Chicago, IL
-          </p>
-        </div>
-        <div className="header-buttons">
-          <Button
-            kind="secondary"
-            icon={Download}
-            onClick={() => notify("Checklist PDF prepared")}
-          >
-            Download checklist
-          </Button>
-          <Button
-            kind="secondary"
-            icon={Printer}
-            onClick={() => notify("Print view opened")}
-          >
-            Print
-          </Button>
-          <Button icon={Plus} onClick={() => setModal("visit")}>
-            Record follow-up visit
-          </Button>
-        </div>
-      </div>
-      <div className="case-meta-grid">
-        <div>
-          <span>Assigned inspector</span>
-          <strong>
-            <div className="avatar tiny">MP</div>
-            {item.inspector}
-          </strong>
-        </div>
-        <div>
-          <span>Priority</span>
-          <strong>
-            <Badge tone={item.priority === "High" ? "red" : "amber"}>
-              {item.priority}
-            </Badge>
-          </strong>
-        </div>
-        <div>
-          <span>Target follow-up</span>
-          <strong>
-            <CalendarDays size={15} /> {item.due}
-          </strong>
-        </div>
-        <div>
-          <span>Action completion</span>
-          <strong>
-            {actions.filter((a) => a.status === "Completed").length} of{" "}
-            {actions.length} completed
-          </strong>
-        </div>
-      </div>
-      <div className="tabs">
-        {[
-          "Overview",
-          "Corrective actions",
-          "Visit history",
-          "AI analysis",
-          "Audit trail",
-        ].map((t) => (
-          <button
-            className={tab === t ? "selected" : ""}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-      {tab === "Overview" && (
-        <div className="two-col">
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Case progress</h2>
-                <p>Current operational status</p>
-              </div>
-            </div>
-            <div className="case-progress">
-              <div className="big-progress">
-                <b>
-                  {Math.round(
-                    (actions.filter((a) => a.status === "Completed").length /
-                      actions.length) *
-                      100,
+                  {isExpanded && (
+                    <tr className="history-row">
+                      <td colSpan="7">
+                        {historyLoading && (
+                          <p className="history-message">
+                            Loading inspection history…
+                          </p>
+                        )}
+                        {historyError && (
+                          <p className="error" role="alert">
+                            Could not load inspection history: {historyError}
+                          </p>
+                        )}
+                        {!historyLoading &&
+                          !historyError &&
+                          history.length === 0 && (
+                            <p className="history-message">
+                              No Gold-layer inspections were found.
+                            </p>
+                          )}
+                        {history.length > 0 && (
+                          <div className="table-scroll">
+                            <table className="inspection-history">
+                              <thead>
+                                <tr>
+                                  <th scope="col">Date</th>
+                                  <th scope="col">Inspection</th>
+                                  <th scope="col">Risk</th>
+                                  <th scope="col">Result</th>
+                                  <th scope="col">Violations</th>
+                                  <th scope="col">AI summary</th>
+                                  <th scope="col">Case / action</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {history.map((inspection) => (
+                                  <Fragment key={inspection.inspection_id}>
+                                    <tr>
+                                      <td>{inspection.date || "—"}</td>
+                                      <td>
+                                        {inspection.inspection_type || "—"}
+                                        <span className="secondary">
+                                          ID {inspection.inspection_id}
+                                        </span>
+                                      </td>
+                                      <td>
+                                        <span
+                                          className={`tag risk-${inspection.risk.toLowerCase()}`}
+                                        >
+                                          {inspection.risk}
+                                        </span>
+                                      </td>
+                                      <td>{inspection.result || "—"}</td>
+                                      <td>
+                                        {inspection.violation_count} (
+                                        {inspection.critical_count} critical)
+                                      </td>
+                                      <td>
+                                        <button
+                                          className="history-toggle"
+                                          type="button"
+                                          disabled={summarizingInspectionId !== null}
+                                          onClick={() =>
+                                            summarizeInspection(
+                                              inspection.inspection_id,
+                                            )
+                                          }
+                                        >
+                                          {summarizingInspectionId ===
+                                          inspection.inspection_id
+                                            ? "Summarizing…"
+                                            : "Summarize"}
+                                        </button>
+                                        {summaryErrors[inspection.inspection_id] && (
+                                          <p className="error" role="alert">
+                                            {summaryErrors[inspection.inspection_id]}
+                                          </p>
+                                        )}
+                                      </td>
+                                      <td>
+                                        {inspection.case_id ? (
+                                          <>
+                                            <strong>{inspection.case_id}</strong>
+                                            <span className="secondary">
+                                              {inspection.case_status}
+                                            </span>
+                                          </>
+                                        ) : (
+                                          <button
+                                            className="history-toggle"
+                                            type="button"
+                                            onClick={() =>
+                                              setCaseForm({
+                                                ...inspection,
+                                                name: establishment.name,
+                                              })
+                                            }
+                                          >
+                                            Create case
+                                          </button>
+                                        )}
+                                      </td>
+                                    </tr>
+                                    {violationSummaries[inspection.inspection_id] && (
+                                      <tr>
+                                        <td
+                                          className="violation-summary-cell"
+                                          colSpan="7"
+                                          aria-live="polite"
+                                        >
+                                          <strong>
+                                            Historical violation summary
+                                          </strong>
+                                          <p>
+                                            {
+                                              violationSummaries[
+                                                inspection.inspection_id
+                                              ].summary
+                                            }
+                                          </p>
+                                          <span className="secondary">
+                                            AI-generated advisory; historical
+                                            citations do not establish current
+                                            conditions.
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </Fragment>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
                   )}
-                  %
-                </b>
-                <span>actions completed</span>
-              </div>
-              <div className="progress large">
-                <i
-                  style={{
-                    width: `${(actions.filter((a) => a.status === "Completed").length / actions.length) * 100}%`,
-                  }}
-                />
-              </div>
-              <div className="progress-legend">
-                <span>
-                  <i className="green-dot" /> Completed
-                </span>
-                <span>
-                  <i className="amber-dot" /> In progress
-                </span>
-                <span>
-                  <i className="gray-dot" /> Outstanding
-                </span>
-              </div>
-            </div>
-            <h3 className="subheading">Case timeline</h3>
-            <div className="timeline">
-              <div>
-                <i />
-                <strong>Case created</strong>
-                <small>Nov 26, 2026 · Maya Patel</small>
-              </div>
-              <div>
-                <i />
-                <strong>Inspector assigned</strong>
-                <small>Nov 26, 2026 · Maya Patel</small>
-              </div>
-              <div>
-                <i />
-                <strong>AI draft checklist generated</strong>
-                <small>Nov 26, 2026 · Reviewed by supervisor</small>
-              </div>
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Case information</h2>
-                <p>Assignment and follow-up details</p>
-              </div>
-              <button
-                className="text-link"
-                onClick={() => notify("Edit case details coming soon")}
-              >
-                Edit details
-              </button>
-            </div>
-            <div className="detail-list">
-              <div>
-                <span>Case reason</span>
-                <strong>
-                  Repeated critical temperature-control violations
-                </strong>
-              </div>
-              <div>
-                <span>Source inspection</span>
-                <strong>Oct 22, 2026 · Failed inspection</strong>
-              </div>
-              <div>
-                <span>Created by</span>
-                <strong>Maya Patel</strong>
-              </div>
-              <div>
-                <span>Last updated</span>
-                <strong>{item.updated}</strong>
-              </div>
-            </div>
-            <div className="notice">
-              <AlertCircle size={16} />
-              <p>
-                Historical inspection findings are context for this case. The
-                current status of each corrective action must be verified during
-                a follow-up visit.
-              </p>
-            </div>
-          </section>
-        </div>
-      )}
-      {tab === "Corrective actions" && (
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Corrective-action checklist</h2>
-              <p>Review each action and its current verification status</p>
-            </div>
-            <Button
-              kind="secondary"
-              icon={Download}
-              onClick={() => notify("Checklist PDF prepared")}
-            >
-              Download / print
-            </Button>
-          </div>
-          <div className="action-table">
-            {actions.map((a) => (
-              <div className="action-row">
-                <div className="action-num">
-                  {String(a.id).padStart(2, "0")}
-                </div>
-                <div className="action-main">
-                  <strong>{a.title}</strong>
-                  <small>
-                    {a.category} · {a.source}
-                  </small>
-                  {a.note && <p className="action-note">{a.note}</p>}
-                </div>
-                <Badge
-                  tone={
-                    a.status === "Completed"
-                      ? "green"
-                      : a.status === "Partially Completed"
-                        ? "amber"
-                        : a.status === "Not Verified"
-                          ? "gray"
-                          : "red"
-                  }
-                >
-                  {a.status}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {tab === "Visit history" && (
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Visit history</h2>
-              <p>Each visit retains its own outcomes and observations</p>
-            </div>
-            <Button icon={Plus} onClick={() => setModal("visit")}>
-              Record visit
-            </Button>
-          </div>
-          <div className="empty-state">
-            <CalendarDays size={28} />
-            <strong>No submitted follow-up visits yet</strong>
-            <span>
-              Scheduled and surprise visits will appear here after submission.
-            </span>
-          </div>
-        </section>
-      )}
-      {tab === "AI analysis" && (
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>AI-assisted case analysis</h2>
-              <p>Generated from historical inspection findings</p>
-            </div>
-            <Badge tone="purple">Advisory only</Badge>
-          </div>
-          <div className="ai-summary">
-            <Sparkles size={18} />
-            <p>
-              Recurring temperature-control observations appear in the
-              establishment's recent history. Prioritize verification of holding
-              temperatures and thermometer availability during the next visit.
-            </p>
-          </div>
-          <h3 className="subheading">Suggested verification focus</h3>
-          <ul className="suggestion-list">
-            <li>Observe hot and cold holding practices at time of visit.</li>
-            <li>Verify thermometer availability and calibration process.</li>
-            <li>
-              Review corrective steps with the establishment representative.
-            </li>
-          </ul>
-          <div className="notice">
-            <ShieldCheck size={16} />
-            <p>
-              AI-generated content is advisory. An authorized inspector or
-              supervisor must review and approve all actions and decisions.
-            </p>
-          </div>
-        </section>
-      )}
-      {tab === "Audit trail" && (
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Audit trail</h2>
-              <p>Key business events recorded for this case</p>
-            </div>
-          </div>
-          {["case_created", "case_assigned", "ai_checklist_generated"].map(
-            (x, i) => (
-              <div className="history-row">
-                <div className="history-date">
-                  <Activity size={16} />
-                  <strong>{x}</strong>
-                </div>
-                <small>
-                  {
-                    [
-                      "Nov 26, 2026 09:14",
-                      "Nov 26, 2026 09:22",
-                      "Nov 26, 2026 09:31",
-                    ][i]
-                  }
-                </small>
-                <Badge tone="green">Recorded</Badge>
-              </div>
-            ),
-          )}
-        </section>
-      )}
-      <div className="case-bottom-actions">
-        <span>
-          <Clock3 size={14} /> Last updated {item.updated}
-        </span>
-        <div>
-          <Button
-            kind="secondary"
-            onClick={() => notify("Escalation flagged for supervisor review")}
-          >
-            Escalate case
-          </Button>
-          <Button kind="secondary" onClick={() => setModal("close")}>
-            Close case
-          </Button>
-        </div>
-      </div>
-    </>
-  );
-}
-function MyInspections({ cases, setSelectedCase, go, setModal }) {
-  return (
-    <>
-      <PageHeader
-        eyebrow="INSPECTOR WORKSPACE"
-        title="My inspections"
-        desc="Prepare for visits, verify corrective actions, and submit inspection outcomes."
-      />
-      <div className="stat-grid compact">
-        {[
-          ["Assigned cases", "08"],
-          ["Visits this week", "04"],
-          ["Awaiting submission", "02"],
-          ["Overdue follow-ups", "01"],
-        ].map(([a, b]) => (
-          <div className="stat-card">
-            <div className="stat-top">
-              <span>{a}</span>
-            </div>
-            <div className="stat-value">{b}</div>
-          </div>
-        ))}
-      </div>
-      <div className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>Assigned to me</h2>
-            <p>Cases requiring inspector action</p>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
+                </Fragment>
+              );
+            })}
+            {loading && establishments.length === 0 && (
               <tr>
-                <th>CASE / ESTABLISHMENT</th>
-                <th>STATUS</th>
-                <th>FOLLOW-UP DUE</th>
-                <th>CHECKLIST</th>
-                <th></th>
+                <td className="empty" colSpan="7">
+                  Searching Gold history…
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {cases
-                .filter((c) => c.status !== "Closed")
-                .map((c) => (
-                  <tr
-                    onClick={() => {
-                      setSelectedCase(c);
-                      go("Case detail");
-                    }}
-                  >
-                    <td>
-                      <strong>{c.id}</strong>
-                      <span>{c.establishment}</span>
-                    </td>
-                    <td>
-                      <Badge tone="blue">{c.status}</Badge>
-                    </td>
-                    <td>{c.due}</td>
-                    <td>
-                      {c.done}/{c.actions} completed
-                    </td>
-                    <td>
-                      <ChevronRight size={16} />
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
+            )}
+            {!loading && query.trim().length < 2 && (
+              <tr>
+                <td className="empty" colSpan="7">
+                  Enter at least two characters to search historic
+                  establishments.
+                </td>
+              </tr>
+            )}
+            {!loading &&
+              !error &&
+              query.trim().length >= 2 &&
+              establishments.length === 0 && (
+                <tr>
+                  <td className="empty" colSpan="7">
+                    No matching establishments found.
+                  </td>
+                </tr>
+              )}
+          </tbody>
+        </table>
       </div>
-    </>
-  );
-}
-function Analytics() {
-  return (
-    <>
-      <PageHeader
-        eyebrow="DATA INTELLIGENCE"
-        title="Inspection insights"
-        desc="Explore historical outcomes, violation patterns, and establishment risk indicators."
-      />
-      <div className="stat-grid">
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Inspections analyzed</span>
-            <div className="stat-icon blue">
-              <ClipboardCheck size={18} />
-            </div>
-          </div>
-          <div className="stat-value">138,050</div>
-          <div className="stat-foot">Historical dataset</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Failure rate</span>
-            <div className="stat-icon red">
-              <TrendingUp size={18} />
-            </div>
-          </div>
-          <div className="stat-value">18.6%</div>
-          <div className="stat-foot">Illustrative UI value</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>Repeat violation patterns</span>
-            <div className="stat-icon amber">
-              <Activity size={18} />
-            </div>
-          </div>
-          <div className="stat-value">12</div>
-          <div className="stat-foot">Categories detected</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>High-risk indicators</span>
-            <div className="stat-icon purple">
-              <AlertCircle size={18} />
-            </div>
-          </div>
-          <div className="stat-value">34</div>
-          <div className="stat-foot">Establishments</div>
-        </div>
-      </div>
-      <div className="two-col">
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Inspection outcomes</h2>
-              <p>Illustrative distribution · replace with API data</p>
-            </div>
-          </div>
-          <div className="bar-chart">
-            {[
-              ["Pass", 78, "green"],
-              ["Pass with conditions", 13, "amber"],
-              ["Fail", 9, "red"],
-            ].map(([l, v, c]) => (
-              <div className="bar-row">
-                <span>{l}</span>
-                <div className="bar-track">
-                  <i className={c} style={{ width: v + "%" }} />
-                </div>
-                <strong>{v}%</strong>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Recurring violation categories</h2>
-              <p>Most frequently observed patterns</p>
-            </div>
-          </div>
-          {[
-            ["Temperature control", 86],
-            ["Food handling", 68],
-            ["Sanitation", 54],
-            ["Pest control", 39],
-            ["Food storage", 27],
-          ].map(([l, v]) => (
-            <div className="metric-bar">
-              <div>
-                <span>{l}</span>
-                <b>{v}</b>
-              </div>
-              <div className="bar-track">
-                <i style={{ width: v + "%" }} />
-              </div>
-            </div>
-          ))}
-        </section>
-      </div>
-      <p className="disclaimer">
-        Analytics values in this starter UI are placeholders for layout
-        demonstration. Connect them to your Gold datasets or analytics APIs
-        before presenting as factual results.
-      </p>
-    </>
-  );
-}
-function UsersPage() {
-  return (
-    <>
-      <PageHeader
-        eyebrow="ADMINISTRATION"
-        title="Users & roles"
-        desc="Manage internal application users and role-based access."
-      />
-      <div className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>Department users</h2>
-            <p>Restaurant owners do not have application accounts.</p>
-          </div>
-          <Button icon={Plus}>Add user</Button>
-        </div>
-        {[
-          [
-            "Maya Patel",
-            "maya.patel@foodsafety.gov",
-            "Inspection Supervisor",
-            "Active",
-          ],
-          [
-            "Daniel Brooks",
-            "daniel.brooks@foodsafety.gov",
-            "Food Safety Inspector",
-            "Active",
-          ],
-          [
-            "Ethan Chen",
-            "ethan.chen@foodsafety.gov",
-            "Food Safety Inspector",
-            "Active",
-          ],
-          [
-            "Admin User",
-            "admin@foodsafety.gov",
-            "Department Administrator",
-            "Active",
-          ],
-        ].map(([n, e, r, s]) => (
-          <div className="user-row">
-            <div className="avatar">
-              {n
-                .split(" ")
-                .map((x) => x[0])
-                .join("")}
-            </div>
-            <div>
-              <strong>{n}</strong>
-              <small>{e}</small>
-            </div>
-            <span>{r}</span>
-            <Badge tone="green">{s}</Badge>
-            <button className="icon-btn">
-              <MoreHorizontal size={17} />
-            </button>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-function SettingsPage() {
-  return (
-    <>
-      <PageHeader
-        eyebrow="ADMINISTRATION"
-        title="Application settings"
-        desc="Configure operational defaults and application preferences."
-      />
-      <div className="panel settings-panel">
-        <h2>Workflow settings</h2>
-        {[
-          [
-            "Require observations for partial completion",
-            "Inspectors must describe completed and outstanding work.",
-          ],
-          [
-            "AI output requires human approval",
-            "AI-generated checklists and summaries remain drafts until reviewed.",
-          ],
-          [
-            "Enable audit history",
-            "Record key case and visit activities for traceability.",
-          ],
-          [
-            "Allow surprise follow-up visits",
-            "Surprise inspections are visit types within an existing case.",
-          ],
-        ].map(([a, b]) => (
-          <div className="setting-row">
-            <div>
-              <strong>{a}</strong>
-              <small>{b}</small>
-            </div>
-            <input type="checkbox" defaultChecked />
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-function Modal({ title, onClose, children, wide }) {
-  return (
-    <div
-      className="overlay"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className={`modal ${wide ? "wide" : ""}`}>
-        <div className="modal-head">
-          <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose}>
-            <X size={18} />
+
+      {hasMore && (
+        <div className="load-more">
+          <button
+            className="history-toggle"
+            type="button"
+            disabled={loading}
+            onClick={() => setOffset(establishments.length)}
+          >
+            {loading ? "Loading…" : "Show more"}
           </button>
         </div>
-        {children}
-      </div>
-    </div>
+      )}
+      {caseForm && (
+        <CaseForm
+          mode="create"
+          inspection={caseForm}
+          onClose={() => setCaseForm(null)}
+          onSaved={(createdCase) => {
+            setHistory((current) =>
+              current.map((item) =>
+                item.inspection_id === createdCase.inspection_id
+                  ? {
+                      ...item,
+                      case_id: createdCase.case_id,
+                      case_status: createdCase.status,
+                    }
+                  : item,
+              ),
+            );
+            setCaseForm(null);
+            onCaseChanged();
+          }}
+        />
+      )}
+    </section>
   );
 }
+
+function App() {
+  const [dashboard, setDashboard] = useState({ cases: [], summary: null });
+  const [dashboardVersion, setDashboardVersion] = useState(0);
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState("cases");
+  const [assignmentCase, setAssignmentCase] = useState(null);
+  const [checklistCase, setChecklistCase] = useState(null);
+  const [supervisorCase, setSupervisorCase] = useState(null);
+  const [visitCase, setVisitCase] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  function refreshDashboard() {
+    setDashboardVersion((version) => version + 1);
+  }
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+
+    async function loadDashboard() {
+      try {
+        const result = await getJson("/dashboard");
+        if (active) setDashboard(result);
+      } catch (requestError) {
+        if (active) {
+          setError(requestError.message);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadDashboard();
+    return () => {
+      active = false;
+    };
+  }, [dashboardVersion]);
+
+  const search = query.trim().toLowerCase();
+  const filteredCases = dashboard.cases.filter((item) =>
+    [item.id, item.establishment, item.address, item.inspector]
+      .join(" ")
+      .toLowerCase()
+      .includes(search),
+  );
+
+  return (
+    <main className="page">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">FOOD SAFETY OPERATIONS</p>
+          <h1>Inspection follow-ups</h1>
+          <p className="intro">A quick view of cases that need attention.</p>
+        </div>
+        <span className="demo-label">Databricks Gold · Lakebase</span>
+      </header>
+
+      <nav className="view-tabs" aria-label="Dashboard views">
+        <button
+          className={view === "cases" ? "selected" : ""}
+          type="button"
+          aria-current={view === "cases" ? "page" : undefined}
+          onClick={() => setView("cases")}
+        >
+          Inspection follow-ups
+        </button>
+        <button
+          className={view === "history" ? "selected" : ""}
+          type="button"
+          aria-current={view === "history" ? "page" : undefined}
+          onClick={() => setView("history")}
+        >
+          Historic establishments
+        </button>
+      </nav>
+
+      {view === "cases" && (
+        <>
+          <section className="summary" aria-label="Case summary">
+            <article className="summary-card">
+              <span>Open cases</span>
+              <strong>{dashboard.summary?.open_cases ?? "—"}</strong>
+            </article>
+            <article className="summary-card">
+              <span>Awaiting visit</span>
+              <strong>{dashboard.summary?.awaiting_visit ?? "—"}</strong>
+            </article>
+            <article className="summary-card">
+              <span>High risk</span>
+              <strong>{dashboard.summary?.high_risk ?? "—"}</strong>
+            </article>
+          </section>
+
+          <section className="case-section" aria-labelledby="cases-heading">
+            <div className="section-header">
+              <div>
+                <h2 id="cases-heading">Active cases</h2>
+                <p>
+                  Search by establishment, case number, address, or inspector.
+                </p>
+              </div>
+              <label className="search">
+                <span className="visually-hidden">Search cases</span>
+                <input
+                  type="search"
+                  placeholder="Search cases"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+            </div>
+
+            {error && (
+              <p className="error" role="alert">
+                Could not load dashboard data: {error}. Check that the API is
+                running.
+              </p>
+            )}
+
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Establishment</th>
+                    <th scope="col">Risk</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Inspector</th>
+                    <th scope="col">Due</th>
+                    <th scope="col">Checklist</th>
+                    <th scope="col">Assignment</th>
+                    <th scope="col">Visits</th>
+                    <th scope="col">Supervisor review</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCases.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{item.establishment}</strong>
+                        <span className="secondary">
+                          {item.id} · {item.address}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`tag risk-${item.risk.toLowerCase()}`}>
+                          {item.risk}
+                        </span>
+                      </td>
+                      <td>{item.status}</td>
+                      <td>{item.inspector || "—"}</td>
+                      <td>{item.due}</td>
+                      <td>
+                        <button
+                          className="history-toggle"
+                          type="button"
+                          onClick={() => setChecklistCase(item)}
+                        >
+                          Edit
+                        </button>
+                      </td>
+                      <td>
+                        {["OPEN", "ASSIGNED"].includes(item.status) ? (
+                        <button
+                          className="history-toggle"
+                          type="button"
+                          onClick={() => setAssignmentCase(item)}
+                        >
+                          Assign
+                        </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          className="history-toggle"
+                          type="button"
+                          onClick={() => setVisitCase(item)}
+                        >
+                          Visits
+                        </button>
+                      </td>
+                      <td>
+                        {item.status === "UNDER_REVIEW" ? (
+                          <button
+                            className="history-toggle"
+                            type="button"
+                            onClick={() => setSupervisorCase(item)}
+                          >
+                            Review
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {loading && (
+                    <tr>
+                      <td className="empty" colSpan="9">
+                        Loading cases…
+                      </td>
+                    </tr>
+                  )}
+                  {!loading && !error && filteredCases.length === 0 && (
+                    <tr>
+                      <td className="empty" colSpan="9">
+                        {dashboard.cases.length === 0
+                          ? "No cases are available."
+                          : `No cases match “${query}”.`}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+
+      {view === "history" && (
+        <HistoricEstablishments onCaseChanged={refreshDashboard} />
+      )}
+
+      {assignmentCase && (
+        <CaseForm
+          mode="assign"
+          existingCase={assignmentCase}
+          onClose={() => setAssignmentCase(null)}
+          onSaved={() => {
+            setAssignmentCase(null);
+            refreshDashboard();
+          }}
+        />
+      )}
+      {checklistCase && (
+        <CaseChecklistEditor
+          caseItem={checklistCase}
+          onClose={() => setChecklistCase(null)}
+          onSaved={() => {
+            setChecklistCase(null);
+            refreshDashboard();
+          }}
+        />
+      )}
+      {supervisorCase && (
+        <CaseSupervisorReview
+          caseItem={supervisorCase}
+          onClose={() => setSupervisorCase(null)}
+          onReviewed={() => {
+            setSupervisorCase(null);
+            refreshDashboard();
+          }}
+        />
+      )}
+      {visitCase && (
+        <VisitManager
+          caseItem={visitCase}
+          onClose={() => setVisitCase(null)}
+          onChanged={refreshDashboard}
+        />
+      )}
+
+      <footer>
+        Active cases come from Lakebase and link to individual Databricks Gold
+        inspections. Historic inspection data is read from Gold.
+      </footer>
+    </main>
+  );
+}
+
 createRoot(document.getElementById("root")).render(<App />);

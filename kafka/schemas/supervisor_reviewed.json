@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FoodGuard supervisor reviewed event",
+  "type": "object",
+  "required": ["event_id", "event_type", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "const": "supervisor_reviewed" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "aggregate_id": { "type": "string" },
+    "data": {
+      "type": "object",
+      "required": ["case_id", "review_id", "visit_id", "decision", "reviewed_by", "review_notes"],
+      "properties": {
+        "case_id": { "type": "string" },
+        "review_id": { "type": "string" },
+        "visit_id": { "type": "string" },
+        "decision": { "enum": ["approve", "request_followup"] },
+        "reviewed_by": { "type": "string", "minLength": 1 },
+        "review_notes": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,5 +1,285 @@
+name: foodguard_ai
+
 services:
-  app:
+  api:
+    image: foodguard_ai/backend:local
+    container_name: foodguard_ai_api
     build:
       context: .
-      dockerfile: src/Dockerfile
+      dockerfile: backend/foodguard_apis/Dockerfile
+    profiles: ["api", "full"]
+    env_file:
+      - path: backend/foodguard_apis/.env
+        required: false
+    volumes:
+      - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
+      - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
+      - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
+    tmpfs:
+      - /root/.databricks:rw,size=64m
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      OLLAMA_BASE_URL: http://qwen3:11434
+      OLLAMA_MODEL: qwen3:0.6b
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    mem_limit: 768m
+    cpus: 1.25
+    restart: unless-stopped
+
+  ui:
+    image: foodguard_ai/ui:local
+    container_name: foodguard_ai_ui
+    build:
+      context: .
+      dockerfile: frontend/foodguard_ui/Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:8000/api
+    profiles: ["ui", "full"]
+    ports:
+      - "5173:4173"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4173').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: foodguard_ai_kafka
+    profiles: ["kafka", "full"]
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:9093,EXTERNAL://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list >/dev/null 2>&1
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    mem_limit: 768m
+    cpus: 1.25
+    restart: unless-stopped
+
+  kafka_init:
+    image: foodguard_ai/backend:local
+    container_name: foodguard_ai_kafka_init
+    build:
+      context: .
+      dockerfile: backend/foodguard_apis/Dockerfile
+    profiles: ["kafka", "full"]
+    env_file:
+      - path: backend/foodguard_apis/.env
+        required: false
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    command: ["python", "-m", "kafka.create_topics"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    mem_limit: 128m
+    cpus: 0.25
+    restart: "no"
+
+  outbox_publisher:
+    image: foodguard_ai/backend:local
+    container_name: foodguard_ai_outbox_publisher
+    build:
+      context: .
+      dockerfile: backend/foodguard_apis/Dockerfile
+    profiles: ["kafka", "full"]
+    env_file:
+      - path: backend/foodguard_apis/.env
+        required: false
+    volumes:
+      - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
+      - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
+      - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
+    tmpfs:
+      - /root/.databricks:rw,size=64m
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    command: ["python", "-m", "kafka.producers.event_publisher"]
+    depends_on:
+      kafka_init:
+        condition: service_completed_successfully
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+
+  notification_consumer:
+    image: foodguard_ai/backend:local
+    container_name: foodguard_ai_notification_consumer
+    build:
+      context: .
+      dockerfile: backend/foodguard_apis/Dockerfile
+    profiles: ["kafka", "full"]
+    env_file:
+      - path: backend/foodguard_apis/.env
+        required: false
+    volumes:
+      - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
+      - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
+      - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
+    tmpfs:
+      - /root/.databricks:rw,size=64m
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    command: ["python", "-m", "kafka.consumers.notification_consumer"]
+    depends_on:
+      kafka_init:
+        condition: service_completed_successfully
+    mem_limit: 192m
+    cpus: 0.25
+    restart: unless-stopped
+
+  workflow_consumer:
+    image: foodguard_ai/backend:local
+    container_name: foodguard_ai_workflow_consumer
+    build:
+      context: .
+      dockerfile: backend/foodguard_apis/Dockerfile
+    profiles: ["kafka", "full"]
+    env_file:
+      - path: backend/foodguard_apis/.env
+        required: false
+    volumes:
+      - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
+      - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
+      - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
+    tmpfs:
+      - /root/.databricks:rw,size=64m
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    command: ["python", "-m", "kafka.consumers.workflow_consumer"]
+    depends_on:
+      kafka_init:
+        condition: service_completed_successfully
+    mem_limit: 192m
+    cpus: 0.25
+    restart: unless-stopped
+
+  ai_consumer:
+    image: foodguard_ai/backend:local
+    container_name: foodguard_ai_ai_consumer
+    build:
+      context: .
+      dockerfile: backend/foodguard_apis/Dockerfile
+    profiles: ["kafka", "full"]
+    env_file:
+      - path: backend/foodguard_apis/.env
+        required: false
+    volumes:
+      - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
+      - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
+      - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
+    tmpfs:
+      - /root/.databricks:rw,size=64m
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    command: ["python", "-m", "kafka.consumers.ai_consumer"]
+    depends_on:
+      kafka_init:
+        condition: service_completed_successfully
+    mem_limit: 192m
+    cpus: 0.25
+    restart: unless-stopped
+
+  qwen3:
+    image: ollama/ollama:latest
+    container_name: foodguard_ai_qwen3
+    profiles: ["ai", "full"]
+    ports:
+      - "11434:11434"
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_CONTEXT_LENGTH: 4096
+      OLLAMA_KEEP_ALIVE: 1m
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_NUM_PARALLEL: 1
+    volumes:
+      - qwen3_models:/root/.ollama
+      - ./ai/start.sh:/start.sh:ro
+    entrypoint: ["/bin/sh", "/start.sh"]
+    healthcheck:
+      test: ["CMD", "ollama", "show", "qwen3:0.6b"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 10s
+    mem_limit: 4g
+    cpus: 6
+    restart: unless-stopped
+
+  resource_coordinator:
+    image: foodguard_ai/resource_coordinator:local
+    container_name: foodguard_ai_resource_coordinator
+    build:
+      context: .
+      dockerfile: backend/foodguard_apis/Dockerfile.coordinator
+    profiles: ["full"]
+    environment:
+      COMPOSE_PROJECT_NAME: foodguard_ai
+      DOCKER_HOST: unix:///var/run/docker.sock
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      api:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka_init:
+        condition: service_completed_successfully
+      qwen3:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    mem_limit: 128m
+    cpus: 0.25
+    restart: unless-stopped
+
+volumes:
+  qwen3_models:
+    name: ai_qwen3_models

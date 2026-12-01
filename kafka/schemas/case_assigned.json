@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FoodGuard case assigned event",
+  "type": "object",
+  "required": ["event_id", "event_type", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "const": "case_assigned" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "aggregate_id": { "type": "string" },
+    "data": {
+      "type": "object",
+      "required": ["case_id", "inspector", "due_date"],
+      "properties": {
+        "case_id": { "type": "string" },
+        "inspector": { "type": "string" },
+        "due_date": { "type": "string", "format": "date" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

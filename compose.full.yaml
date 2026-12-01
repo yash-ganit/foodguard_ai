@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      AI_RESOURCE_COORDINATOR_URL: http://resource_coordinator:8080

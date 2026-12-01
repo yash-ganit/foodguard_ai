@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+COPY backend/foodguard_apis/resource_coordinator.py /app/resource_coordinator.py
+RUN python -m pip install --no-cache-dir "docker>=7.1,<8"
+
+CMD ["python", "/app/resource_coordinator.py"]

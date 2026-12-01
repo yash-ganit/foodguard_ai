@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FoodGuard inspection visit submitted event",
+  "type": "object",
+  "required": ["event_id", "event_type", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "const": "inspection_visit_submitted" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "aggregate_id": { "type": "string" },
+    "data": {
+      "type": "object",
+      "required": ["visit_id", "case_id", "visit_type", "visit_date", "status", "observations", "submitted_at", "checklist"],
+      "properties": {
+        "visit_id": { "type": "string" },
+        "case_id": { "type": "string" },
+        "visit_type": { "enum": ["Scheduled", "Surprise"] },
+        "visit_date": { "type": "string", "format": "date" },
+        "status": { "const": "Submitted" },
+        "observations": { "type": "string" },
+        "submitted_at": { "type": "string", "format": "date-time" },
+        "checklist": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["finding", "corrective_action", "status", "observations", "suggested_by_ai", "inspector_verified", "completion_verified"],
+            "properties": {
+              "finding": { "type": "string" },
+              "corrective_action": { "type": "string" },
+              "status": {
+                "enum": ["Completed", "Partially Completed", "Not Completed", "Not Verified"]
+              },
+              "observations": { "type": "string" },
+              "suggested_by_ai": { "type": "boolean" },
+              "inspector_verified": { "type": "boolean" },
+              "completion_verified": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

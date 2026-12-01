@@ -1,7 +1,215 @@
-# Backend API support
+# FoodGuard API
 
-- `socrata_sample.py` is a standalone Socrata data-fetch example.
-- `test_connection.py` checks the Lakebase PostgreSQL connection.
-- `requirements.txt` lists dependencies for the Python scripts.
+The FastAPI application reads operational case fields from Lakebase PostgreSQL
+and establishment and inspection history from the Gold Delta tables
+`foodguard_ai.gold.dim_establishment` and `foodguard_ai.gold.fact_inspection`.
 
-This folder contains Python integration utilities; it is not an implemented FastAPI service.
+`GET /api/dashboard` combines active Lakebase cases with their related Gold
+inspection and establishment details. Cases are linked to Gold inspections by
+`inspection_id`.
+
+`GET /api/establishments/search?q=...` searches Gold establishment names,
+addresses, license numbers, and IDs. It returns up to 25 matches by default;
+`limit` (maximum 100) and `offset` support pagination. Search terms must contain
+at least two characters. `GET /api/establishments/{establishment_key}/inspections`
+returns the establishment's Gold inspection history and any linked Lakebase
+case. The UI can request `POST /api/inspections/{inspection_id}/violation-summary`
+to summarize that inspection's cited violations with the local Qwen3 model.
+Summaries are advisory and do not change the historical inspection or case.
+
+`GET /api/inspections/{inspection_id}/checklist-suggestions` generates
+advisory suggestions for a new case from the linked inspection citations.
+`POST /api/cases` creates a case and saves its reviewed checklist together.
+Send an `inspection_id`, `due_date`, and one to 50 checklist items; `inspector`
+is optional. Every AI-suggested item must be reviewed and approved before case
+creation. The API generates the case ID in state `OPEN`; assigning an inspector
+emits a separate assignment event and the workflow consumer advances it to
+`ASSIGNED`.
+An inspection can have only one case.
+
+`PATCH /api/cases/{case_id}/assignment` updates the inspector and due date for
+an existing case. Both endpoints use the existing Lakebase
+`public.inspection_cases` table; inspector names are free text because this PoC
+does not yet have an inspector directory. A case may be created without an
+assignee and assigned later.
+
+`GET /api/cases/{case_id}/checklist` loads the case's current plan, and
+`PUT /api/cases/{case_id}/checklist` saves edits. Use
+`GET /api/cases/{case_id}/checklist-suggestions` to generate fresh suggestions
+for a follow-up plan. Suggestions use Qwen3 0.6B, the linked Gold citations,
+and any outstanding items from the latest submitted visit. They are advisory
+and grounded against retrieved pages from the Chicago and FDA food-safety PDFs.
+Review and approve included AI suggestions before saving the plan.
+
+`POST /api/cases/{case_id}/visits` schedules a scheduled or surprise visit and
+copies the approved case checklist into a visit-specific snapshot. A case must
+have a non-empty checklist and cannot have another active visit. Use
+`GET /api/cases/{case_id}/visits` to list visits and
+`GET /api/visits/{visit_id}` to load a visit. `POST /api/visits/{visit_id}/start`
+starts work for an assigned inspector. Inspectors can edit visit-specific
+checklist items and observations, save a draft with `PUT /api/visits/{visit_id}`,
+and submit with `POST /api/visits/{visit_id}/submit`. Checklist items use
+`Completed`, `Partially Completed`, `Not Completed`, or `Not Verified`;
+partially completed items require observations. Completed items must also be
+explicitly marked as completion-verified before the case can enter review.
+Submitted visits cannot be edited.
+
+Visit submission writes one event to the Lakebase outbox without changing the
+case state. The workflow consumer validates the event against the persisted
+case, active/latest visit, and checklist outcomes, then advances the case to
+`AWAITING_FOLLOWUP` if any item is incomplete or unverified, or `UNDER_REVIEW`
+if all items are completed and verified. Follow-up visits are scheduled by a
+supervisor after editing the case checklist and reviewing AI suggestions.
+
+`GET /api/cases/{case_id}/supervisor-review` returns the latest eligible visit.
+`POST /api/cases/{case_id}/supervisor-review` records a reviewer, notes, and a
+decision of `approve` or `request_followup` in Lakebase and writes a Kafka input
+event in the same transaction. The workflow consumer revalidates the review;
+only an approved decision advances the case to `CLOSED`, while a request for
+more work advances it to `AWAITING_FOLLOWUP`. Reviewer names are free text
+because authentication is not part of this PoC.
+
+The case states are `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `AWAITING_FOLLOWUP`,
+`UNDER_REVIEW`, and `CLOSED`. Kafka input events are validated against Lakebase
+and routed to `foodguard.case.open`, `foodguard.case.assigned`,
+`foodguard.case.in_progress`, `foodguard.case.awaiting_followup`,
+`foodguard.case.under_review`, or `foodguard.case.closed`; stale or mismatched
+events go to `foodguard.workflow.rejected`. Workflow decisions and routed
+output events use the transactional outbox.
+Checklists have a one-to-50 item limit; FastAPI enforces review of AI
+recommendations before a case plan is saved or a visit is submitted. Editing an
+AI finding or action clears its approval and requires another review.
+
+On startup, the API creates or migrates the case, checklist, visit, review,
+outbox, and consumer event tables in Lakebase. Case plans and visit outcomes
+are stored in Lakebase, separate from historical Gold inspection data.
+
+The visit tables are `public.inspection_visits` (case, visit type/date, draft
+or submitted status, observations, and timestamps) and
+`public.visit_checklist_items` (finding, corrective action, checklist status,
+observations, AI-suggestion marker, completion verification, and display order).
+Supervisor decisions are audited in `public.supervisor_reviews`. The editable case plan
+is stored in `public.case_checklist_items` and copied to each visit so later
+plan changes do not alter submitted or scheduled visit records.
+
+Configure the local Databricks profile and copy `.env.example` to `.env`. For a
+local API process, start the optional model with
+`docker compose --profile ai up -d`; it serves Ollama at
+`http://localhost:11434` and downloads Qwen3 on first start. Build the Lakebase
+knowledge index before generating checklist recommendations:
+
+```bash
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r backend/foodguard_apis/requirements.txt
+PYTHONPATH=.:backend/foodguard_apis python -m ai.rag.build_index
+```
+
+The index script uses `all-MiniLM-L6-v2` because Qwen3 0.6B does not support
+embeddings. Then run the API from the repository root:
+
+```bash
+cp backend/foodguard_apis/.env.example backend/foodguard_apis/.env
+python -m pip install -r backend/foodguard_apis/requirements.txt
+PYTHONPATH=.:backend/foodguard_apis uvicorn app:app --app-dir backend/foodguard_apis --reload
+```
+
+Gold lookups use the latest inspection by date. `test_connection.py` is a
+separate Lakebase connectivity check.
+
+## Docker Compose profiles
+
+The root `compose.yaml` provides profiles for `api`, `ui`, `kafka`, and `ai`.
+Start one module with `docker compose --profile <profile> up -d --build`; for
+example:
+
+```bash
+docker compose --profile api up -d --build api
+docker compose --profile ui up -d --build ui
+docker compose --profile kafka up -d --build
+docker compose --profile ai up -d
+```
+
+The `kafka` profile starts the broker, creates topics, and runs the outbox
+publisher and three consumers. The `ai` profile runs only Qwen3.
+
+For the complete POC, copy `backend/foodguard_apis/.env.example` to
+`backend/foodguard_apis/.env` and set the Databricks profile and connection
+values. Then run:
+
+```bash
+docker compose -f compose.yaml -f compose.full.yaml --profile full up -d --build --wait --wait-timeout 600
+```
+
+The API and Kafka workers use the host's Databricks CLI and profile through
+read-only mounts. At startup, each container copies the host token cache into
+its writable temporary filesystem so the CLI can refresh tokens without
+changing the host cache. Install and authenticate the Databricks CLI on the
+host first. Set `DATABRICKS_CLI_PATH` if it is not at
+`/usr/local/bin/databricks`.
+
+The UI and API stay available while the resource coordinator automatically
+stops Kafka services before an AI request, starts Qwen3, then stops Qwen3 and
+restarts Kafka services after inference. The transactional outbox retains
+events while Kafka is stopped. This keeps the active AI phase within the 5 GiB
+container budget: API 768 MiB, UI 128 MiB, coordinator 128 MiB, and Qwen3 4
+GiB. Service CPU limits total at most 10.75 of the host's 12 logical CPUs. The
+coordinator requires Docker Engine socket access. Its code targets this
+Compose project's containers, but the mounted socket grants broad Docker host
+control; use this profile only in a trusted local POC environment and never
+expose the coordinator outside the Compose network.
+
+Stop the full POC with:
+
+```bash
+docker compose -f compose.yaml -f compose.full.yaml --profile full down
+```
+
+Databricks data-engineering notebooks and scheduled jobs are intentionally not
+included in any Compose profile.
+
+## Local Kafka events
+
+The local broker is a single-node Kafka setup for the PoC. Start the `kafka`
+profile from the repository root:
+
+```bash
+docker compose --profile kafka up -d --build
+```
+
+The input topics are `foodguard.case_created`, `foodguard.case_assigned`,
+`foodguard.case_work_started`, `foodguard.inspection_visit_submitted`, and
+`foodguard.supervisor_reviewed`. State outcomes use
+`foodguard.case.{open,assigned,in_progress,awaiting_followup,under_review,closed}`;
+invalid transitions are sent to `foodguard.workflow.rejected`. Event schemas
+are defined in `kafka/schemas/`. The `kafka_init` service creates the topics.
+
+Case creation, reassignment, and visit submission write an event to the
+Lakebase outbox in the same transaction as the business change. Draft checklist
+saves do not publish events. Start the publisher and consumers in separate
+terminals from the repository root:
+
+```bash
+PYTHONPATH=backend/foodguard_apis python -m kafka.producers.event_publisher
+PYTHONPATH=backend/foodguard_apis python -m kafka.consumers.notification_consumer
+PYTHONPATH=backend/foodguard_apis python -m kafka.consumers.workflow_consumer
+PYTHONPATH=backend/foodguard_apis python -m kafka.consumers.ai_consumer
+```
+
+The publisher marks an outbox row delivered only after Kafka acknowledges it.
+If it crashes after Kafka accepts an event but before Lakebase records the
+acknowledgement, it republishes the same event ID. Each consumer stores that ID
+with its consumer name in Lakebase before committing its Kafka offset. The
+workflow consumer applies each decision and writes its outcome to the outbox in
+one Lakebase transaction, making replay safe. The consumer subscribes only to
+input topics, not its own state-output topics. Scheduling follow-up visits
+remains a supervisor action in the cases dashboard. Notification delivery and
+the Kafka AI consumer remain PoC stubs.
+Violation summaries and checklist recommendations are served synchronously by
+FastAPI through Ollama. The local broker uses plaintext and is not intended for
+deployment.
+
+Run the recovery and transaction tests with:
+
+```bash
+python -m unittest discover -s kafka/tests
+```
