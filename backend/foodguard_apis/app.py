@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime
 from typing import AsyncIterator, Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -89,7 +89,7 @@ class CreateVisitRequest(BaseModel):
     visit_date: date
 
 
-class ChecklistItem(BaseModel):
+class SaveChecklistItem(BaseModel):
     finding: str = Field(min_length=1, max_length=500)
     corrective_action: str = Field(min_length=1, max_length=1000)
     status: Literal[
@@ -101,12 +101,16 @@ class ChecklistItem(BaseModel):
     observations: str = Field(default="", max_length=2000)
     suggested_by_ai: bool = False
     inspector_verified: bool = False
-    completion_verified: bool = False
+
+
+class ChecklistItem(SaveChecklistItem):
+    verified_by: str | None = None
+    verified_at: datetime | None = None
 
 
 class SaveVisitRequest(BaseModel):
     observations: str = Field(default="", max_length=5000)
-    checklist: list[ChecklistItem] = Field(min_length=1, max_length=50)
+    checklist: list[SaveChecklistItem] = Field(min_length=1, max_length=50)
 
 
 class InspectionVisit(BaseModel):
@@ -247,6 +251,8 @@ def _normalize_case_checklist(
                 status_code=422,
                 detail="Checklist findings and actions cannot be blank.",
             )
+        values["verified_by"] = None
+        values["verified_at"] = None
         if item.suggested_by_ai and not item.inspector_verified:
             raise HTTPException(
                 status_code=422,
@@ -500,25 +506,18 @@ def _save_visit(
                 status_code=422,
                 detail="Checklist findings and actions cannot be blank.",
             )
-        if (
-            submit
-            and item.status == "Partially Completed"
-            and not values["observations"]
-        ):
+        if submit and not values["observations"]:
             raise HTTPException(
                 status_code=422,
-                detail="Partially completed items require observations.",
-            )
-        if item.completion_verified and item.status != "Completed":
-            raise HTTPException(
-                status_code=422,
-                detail="Only completed checklist items can be marked verified.",
+                detail="Inspector observations are required for every checklist item.",
             )
         if submit and item.suggested_by_ai and not item.inspector_verified:
             raise HTTPException(
                 status_code=422,
                 detail="Review and approve each AI suggestion before submitting.",
             )
+        values["verified_by"] = None
+        values["verified_at"] = None
         checklist.append(values)
 
     visit = save_inspection_visit(
@@ -531,7 +530,7 @@ def _save_visit(
         raise HTTPException(
             status_code=409 if submit else 404,
             detail=(
-                "Start the visit before submitting it."
+                "Start the visit and assign an inspector before submitting it."
                 if submit
                 else "Draft visit not found; submitted visits cannot be changed."
             ),

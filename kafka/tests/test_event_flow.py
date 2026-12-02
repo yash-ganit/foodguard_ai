@@ -73,7 +73,10 @@ class FakeLakebase:
         self.submitted = submitted
         self.new_consumer_event = new_consumer_event
         self.case_status = case_status
-        self.completion_items = completion_items or [("Completed", True)]
+        verified_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        self.completion_items = completion_items or [
+            ("Completed", "Inspector A", verified_at)
+        ]
         self.review_decision = review_decision
         self.review_notes = review_notes
         self.calls = []
@@ -91,7 +94,10 @@ class FakeLakebase:
             return [("FG-CASE",)]
         if "INSERT INTO public.inspection_cases" in query:
             return [("FG-CASE", 42, "OPEN", "Inspector A", date(2026, 12, 15))]
-        if "UPDATE public.inspection_cases AS case_row" in query:
+        if (
+            "UPDATE public.inspection_cases AS case_row" in query
+            and "closure_reviewed_by" in query
+        ):
             return [
                 (
                     "FG-CASE",
@@ -106,11 +112,13 @@ class FakeLakebase:
             return [("FG-CASE", 42, "OPEN", "Inspector B", date(2026, 12, 16))]
         if "UPDATE public.inspection_cases" in query:
             return []
+        if "SELECT case_row.inspector" in query:
+            return [("Inspector A",)]
         if "SELECT visit.visit_id" in query:
             return [("FV-VISIT",)]
         if "SELECT visit_id FROM public.inspection_visits" in query:
             return [("FV-VISIT",)]
-        if "SELECT status, completion_verified" in query:
+        if "SELECT status, verified_by, verified_at" in query:
             return self.completion_items
         if "SELECT review_id, visit_id, reviewed_by, decision" in query:
             return [("FR-REVIEW", "FV-VISIT", "Supervisor", self.review_decision, self.review_notes)]
@@ -133,7 +141,19 @@ class FakeLakebase:
                 )
             ]
         if "SELECT item_id, finding" in query:
-            return [("FC-ITEM", "Clean floor", "Sanitize", "Completed", "Done", False, True, True)]
+            return [
+                (
+                    "FC-ITEM",
+                    "Clean floor",
+                    "Sanitize",
+                    "Completed",
+                    "Done",
+                    False,
+                    True,
+                    "Inspector A",
+                    datetime(2026, 12, 1, tzinfo=timezone.utc),
+                )
+            ]
         if "INSERT INTO public.event_outbox" in query and self.fail_outbox:
             raise RuntimeError("outbox insert failed")
         return []
@@ -429,7 +449,6 @@ class EventFlowTests(unittest.TestCase):
                         "observations": "Done",
                         "suggested_by_ai": False,
                         "inspector_verified": True,
-                        "completion_verified": True,
                     }
                 ],
                 submit=True,
@@ -446,7 +465,14 @@ class EventFlowTests(unittest.TestCase):
             payload["data"]["checklist"][0]["finding"],
             "Clean floor",
         )
-        self.assertTrue(payload["data"]["checklist"][0]["completion_verified"])
+        self.assertEqual(
+            payload["data"]["checklist"][0]["verified_by"],
+            "Inspector A",
+        )
+        self.assertEqual(
+            payload["data"]["checklist"][0]["verified_at"],
+            "2026-12-01T00:00:00+00:00",
+        )
         self.assertNotIn("case_status", payload["data"])
         self.assertFalse(any("UPDATE public.inspection_cases" in query for query, _ in connection.calls))
         self.assertEqual(connection.calls[-1][0], "COMMIT")
@@ -465,7 +491,6 @@ class EventFlowTests(unittest.TestCase):
                         "observations": "Unit remains warm",
                         "suggested_by_ai": False,
                         "inspector_verified": False,
-                        "completion_verified": False,
                     }
                 ],
                 submit=True,
@@ -512,7 +537,10 @@ class EventFlowTests(unittest.TestCase):
     def test_workflow_routes_completed_verified_visit_to_under_review(self):
         complete_connection = FakeLakebase(
             case_status="IN_PROGRESS",
-            completion_items=[("Completed", True), ("Completed", True)],
+            completion_items=[
+                ("Completed", "Inspector A", datetime(2026, 12, 1, tzinfo=timezone.utc)),
+                ("Completed", "Inspector A", datetime(2026, 12, 1, tzinfo=timezone.utc)),
+            ],
         )
         submitted_event = {
             **event(),
@@ -536,7 +564,10 @@ class EventFlowTests(unittest.TestCase):
 
         incomplete_connection = FakeLakebase(
             case_status="IN_PROGRESS",
-            completion_items=[("Completed", True), ("Completed", False)],
+            completion_items=[
+                ("Completed", "Inspector A", datetime(2026, 12, 1, tzinfo=timezone.utc)),
+                ("Completed", None, None),
+            ],
         )
         with patch.object(repositories, "connect_lakebase", return_value=incomplete_connection):
             repositories.process_workflow_event(submitted_event)
@@ -647,7 +678,6 @@ class EventFlowTests(unittest.TestCase):
                         "observations": "",
                         "suggested_by_ai": True,
                         "inspector_verified": False,
-                        "completion_verified": False,
                     }
                 ],
             )

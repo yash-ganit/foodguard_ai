@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS {CHECKLIST_TABLE} (
     observations TEXT NOT NULL DEFAULT '',
     suggested_by_ai BOOLEAN NOT NULL DEFAULT FALSE,
     inspector_verified BOOLEAN NOT NULL DEFAULT FALSE,
-    completion_verified BOOLEAN NOT NULL DEFAULT FALSE
+    verified_by TEXT,
+    verified_at TIMESTAMPTZ
 )
 """
 
@@ -169,7 +170,13 @@ def initialize_lakebase() -> None:
         connection.run(
             f"""
             ALTER TABLE {CHECKLIST_TABLE}
-            ADD COLUMN IF NOT EXISTS completion_verified BOOLEAN NOT NULL DEFAULT FALSE
+            ADD COLUMN IF NOT EXISTS verified_by TEXT
+            """
+        )
+        connection.run(
+            f"""
+            ALTER TABLE {CHECKLIST_TABLE}
+            ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ
             """
         )
         connection.run(CREATE_SUPERVISOR_REVIEWS_TABLE)
@@ -478,7 +485,8 @@ def read_case_supervisor_review(case_id: str) -> dict[str, Any] | None:
                     WHERE item.visit_id = visit.visit_id
                         AND (
                             item.status <> 'Completed'
-                            OR NOT item.completion_verified
+                            OR NULLIF(BTRIM(item.verified_by), '') IS NULL
+                            OR item.verified_at IS NULL
                         )
                 )
                 AND NOT EXISTS (
@@ -540,7 +548,8 @@ def record_supervisor_review(
                     WHERE item.visit_id = visit.visit_id
                         AND (
                             item.status <> 'Completed'
-                            OR NOT item.completion_verified
+                            OR NULLIF(BTRIM(item.verified_by), '') IS NULL
+                            OR item.verified_at IS NULL
                         )
                 )
                 AND NOT EXISTS (
@@ -617,9 +626,15 @@ def update_case_assignment(
         connection.run("BEGIN")
         rows = connection.run(
             f"""
-            UPDATE {CASE_TABLE}
+            UPDATE {CASE_TABLE} AS case_row
             SET inspector = :inspector, due_date = :due_date
-            WHERE case_id = :case_id AND status IN ('OPEN', 'ASSIGNED')
+            WHERE case_row.case_id = :case_id
+                AND case_row.status IN ('OPEN', 'ASSIGNED')
+                AND NOT EXISTS (
+                    SELECT 1 FROM {VISIT_TABLE} AS visit
+                    WHERE visit.case_id = case_row.case_id
+                        AND visit.status = 'In Progress'
+                )
             RETURNING case_id, inspection_id, status, inspector, due_date
             """,
             case_id=case_id,
@@ -683,13 +698,14 @@ def _load_visit(connection: Any, visit_id: str) -> dict[str, Any] | None:
             "observations": row[4],
             "suggested_by_ai": row[5],
             "inspector_verified": row[6],
-            "completion_verified": row[7],
+            "verified_by": row[7],
+            "verified_at": row[8].isoformat() if row[8] else None,
         }
         for row in connection.run(
             f"""
             SELECT item_id, finding, corrective_action, status,
                 observations, suggested_by_ai, inspector_verified,
-                completion_verified
+                verified_by, verified_at
             FROM {CHECKLIST_TABLE}
             WHERE visit_id = :visit_id
             ORDER BY position
@@ -789,13 +805,12 @@ def create_inspection_visit(
             f"""
             INSERT INTO {CHECKLIST_TABLE} (
                 item_id, visit_id, position, finding, corrective_action,
-                status, observations, suggested_by_ai, inspector_verified,
-                completion_verified
+                status, observations, suggested_by_ai, inspector_verified
             )
             SELECT
                 :item_prefix || position::TEXT, :visit_id, position,
                 finding, corrective_action, 'Not Verified', '',
-                suggested_by_ai, inspector_verified, FALSE
+                suggested_by_ai, inspector_verified
             FROM {CASE_CHECKLIST_TABLE}
             WHERE case_id = :case_id
             ORDER BY position
@@ -818,24 +833,40 @@ def start_inspection_visit(visit_id: str) -> dict[str, Any] | None:
     connection = connect_lakebase()
     try:
         connection.run("BEGIN")
-        rows = connection.run(
+        case_rows = connection.run(
             f"""
-            UPDATE {VISIT_TABLE} AS visit
-            SET status = 'In Progress'
-            FROM {CASE_TABLE} AS case_row
+            SELECT case_row.case_id, case_row.inspector
+            FROM {VISIT_TABLE} AS visit
+            JOIN {CASE_TABLE} AS case_row
+                ON case_row.case_id = visit.case_id
             WHERE visit.visit_id = :visit_id
-                AND visit.case_id = case_row.case_id
                 AND visit.status = 'Draft'
                 AND case_row.status IN ('ASSIGNED', 'AWAITING_FOLLOWUP')
                 AND case_row.inspector IS NOT NULL
-            RETURNING visit.visit_id, visit.case_id, case_row.inspector
+            FOR UPDATE OF case_row
             """,
             visit_id=visit_id,
+        )
+        if not case_rows:
+            connection.run("ROLLBACK")
+            return None
+
+        case_id, inspector = case_rows[0]
+        rows = connection.run(
+            f"""
+            UPDATE {VISIT_TABLE}
+            SET status = 'In Progress'
+            WHERE visit_id = :visit_id
+                AND status = 'Draft'
+                AND case_id = :case_id
+            RETURNING visit_id
+            """,
+            visit_id=visit_id,
+            case_id=case_id,
         )
         if not rows:
             connection.run("ROLLBACK")
             return None
-        visit_id, case_id, inspector = rows[0]
         visit = _load_visit(connection, visit_id)
         if visit is None:
             raise RuntimeError(f"Could not reload started visit {visit_id}.")
@@ -883,6 +914,24 @@ def save_inspection_visit(
             connection.run("ROLLBACK")
             return None
 
+        verified_by = None
+        if submit:
+            inspector_rows = connection.run(
+                f"""
+                SELECT case_row.inspector
+                FROM {VISIT_TABLE} AS visit
+                JOIN {CASE_TABLE} AS case_row
+                    ON case_row.case_id = visit.case_id
+                WHERE visit.visit_id = :visit_id
+                FOR UPDATE OF case_row
+                """,
+                visit_id=visit_id,
+            )
+            if not inspector_rows or not inspector_rows[0][0]:
+                connection.run("ROLLBACK")
+                return None
+            verified_by = inspector_rows[0][0]
+
         connection.run(
             f"DELETE FROM {CHECKLIST_TABLE} WHERE visit_id = :visit_id",
             visit_id=visit_id,
@@ -892,13 +941,14 @@ def save_inspection_visit(
                 f"""
                 INSERT INTO {CHECKLIST_TABLE} (
                     item_id, visit_id, position, finding, corrective_action,
-                    status, observations, suggested_by_ai, inspector_verified
-                    , completion_verified
+                    status, observations, suggested_by_ai, inspector_verified,
+                    verified_by, verified_at
                 )
                 VALUES (
                     :item_id, :visit_id, :position, :finding,
                     :corrective_action, :status, :observations,
-                    :suggested_by_ai, :inspector_verified, :completion_verified
+                    :suggested_by_ai, :inspector_verified, :verified_by,
+                    CASE WHEN :submit THEN NOW() ELSE NULL END
                 )
                 """,
                 item_id=f"FC-{uuid4().hex[:8].upper()}",
@@ -910,7 +960,8 @@ def save_inspection_visit(
                 observations=item["observations"],
                 suggested_by_ai=item["suggested_by_ai"],
                 inspector_verified=item["inspector_verified"],
-                completion_verified=item["completion_verified"],
+                verified_by=verified_by,
+                submit=submit,
             )
         visit = _load_visit(connection, visit_id)
         if visit is None:
@@ -1101,7 +1152,7 @@ def process_workflow_event(event: dict[str, Any]) -> bool:
                 )
                 items = connection.run(
                     f"""
-                    SELECT status, completion_verified
+                    SELECT status, verified_by, verified_at
                     FROM {CHECKLIST_TABLE}
                     WHERE visit_id = :visit_id
                     """,
@@ -1111,8 +1162,11 @@ def process_workflow_event(event: dict[str, Any]) -> bool:
                     reason = "Submitted visit is not the active visit for an IN_PROGRESS case."
                 else:
                     complete_and_verified = all(
-                        item_status == "Completed" and verified
-                        for item_status, verified in items
+                        item_status == "Completed"
+                        and inspector
+                        and verified_by == inspector
+                        and verified_at is not None
+                        for item_status, verified_by, verified_at in items
                     )
                     next_state = (
                         "UNDER_REVIEW"
@@ -1167,7 +1221,8 @@ def process_workflow_event(event: dict[str, Any]) -> bool:
                                 WHERE item.visit_id = visit.visit_id
                                     AND (
                                         item.status <> 'Completed'
-                                        OR NOT item.completion_verified
+                                        OR NULLIF(BTRIM(item.verified_by), '') IS NULL
+                                        OR item.verified_at IS NULL
                                     )
                             )
                             AND NOT EXISTS (

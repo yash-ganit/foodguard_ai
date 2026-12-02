@@ -54,9 +54,11 @@ another visit. Case closure remains a human decision.
 - Cases move through `OPEN`, `ASSIGNED`, `IN_PROGRESS`,
   `AWAITING_FOLLOWUP`, `UNDER_REVIEW`, and `CLOSED`. Assignment, work start,
   visit submission, and supervisor decisions are distinct events.
-- A submitted visit with any incomplete or unverified corrective action moves
-  to `AWAITING_FOLLOWUP`. All actions must be completed and explicitly
-  completion-verified before the case enters `UNDER_REVIEW`.
+- Every submitted checklist item records its corrective action, result,
+  inspector observation, verifier, and verification timestamp. A visit with
+  any incomplete corrective action moves to `AWAITING_FOLLOWUP`; all actions
+  must be completed and verified by the assigned inspector before the case
+  enters `UNDER_REVIEW`.
 - Kafka consumers validate input events against Lakebase, the source of truth
   for case state, visits, checklist outcomes, and supervisor decisions. Valid
   decisions are routed to state-specific topics; stale or mismatched events go

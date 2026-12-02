@@ -230,6 +230,7 @@ function ChecklistEditor({
   setChecklist,
   readOnly = false,
   showOutcome = false,
+  verificationInspector = "",
 }) {
   function updateItem(index, field, value) {
     setChecklist((current) =>
@@ -241,9 +242,6 @@ function ChecklistEditor({
               ...(item.suggested_by_ai &&
               ["finding", "corrective_action"].includes(field)
                 ? { inspector_verified: false }
-                : {}),
-              ...(field === "status" && value !== "Completed"
-                ? { completion_verified: false }
                 : {}),
             }
           : item,
@@ -316,36 +314,33 @@ function ChecklistEditor({
                   ))}
                 </select>
               </label>
-              <label className="verification-check">
-                <input
-                  type="checkbox"
-                  checked={Boolean(item.completion_verified)}
-                  disabled={readOnly || item.status !== "Completed"}
-                  onChange={(event) =>
-                    updateItem(
-                      index,
-                      "completion_verified",
-                      event.target.checked,
-                    )
-                  }
-                />
-                Corrective action completed and verified
-              </label>
               <label>
-                Item observations
+                Inspector observation
                 <textarea
                   maxLength="2000"
                   readOnly={readOnly}
-                  required={
-                    !readOnly && item.status === "Partially Completed"
-                  }
+                  required={!readOnly}
                   value={item.observations}
                   onChange={(event) =>
                     updateItem(index, "observations", event.target.value)
                   }
-                  placeholder="Required when partially completed"
+                  placeholder="Record what you observed for this item"
                 />
               </label>
+              <label>
+                Verified by
+                <input
+                  readOnly
+                  value={item.verified_by || verificationInspector}
+                  placeholder="Recorded when the visit is submitted"
+                />
+              </label>
+              <p className="secondary">
+                Verified at:{" "}
+                {item.verified_at
+                  ? new Date(item.verified_at).toLocaleString()
+                  : "Recorded when the visit is submitted"}
+              </p>
             </>
           )}
           {item.suggested_by_ai && (
@@ -622,6 +617,7 @@ function CaseSupervisorReview({ caseItem, onClose, onReviewed }) {
                 setChecklist={() => {}}
                 readOnly
                 showOutcome
+                verificationInspector={caseItem.inspector || ""}
               />
               <p className="closure-observations">
                 <strong>Visit observations</strong>
@@ -845,6 +841,7 @@ function VisitManager({ caseItem, onClose, onChanged }) {
               setChecklist={setChecklist}
               readOnly={readOnly}
               showOutcome
+              verificationInspector={caseItem.inspector || ""}
             />
 
             <label className="visit-observations">

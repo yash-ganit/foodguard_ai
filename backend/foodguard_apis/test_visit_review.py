@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -8,6 +8,7 @@ from app import app
 
 
 def _saved_visit(checklist: list[dict]) -> dict:
+    verified_at = "2026-12-01T10:00:00+00:00"
     return {
         "visit_id": "visit-test",
         "case_id": "case-test",
@@ -16,7 +17,14 @@ def _saved_visit(checklist: list[dict]) -> dict:
         "status": "Submitted",
         "observations": "Visit complete",
         "submitted_at": "2026-12-01T10:00:00+00:00",
-        "checklist": checklist,
+        "checklist": [
+            {
+                **item,
+                "verified_by": "Inspector A",
+                "verified_at": verified_at,
+            }
+            for item in checklist
+        ],
     }
 
 
@@ -101,7 +109,7 @@ class VisitReviewTests(unittest.TestCase):
                 "finding": "Check whether cold storage is at a safe temperature.",
                 "corrective_action": "If confirmed, restore safe cold holding.",
                 "status": "Completed",
-                "observations": "",
+                "observations": "Cold unit was holding at a safe temperature.",
                 "suggested_by_ai": True,
                 "inspector_verified": False,
             }
@@ -122,10 +130,9 @@ class VisitReviewTests(unittest.TestCase):
                 "finding": "Check whether cold storage is at a safe temperature.",
                 "corrective_action": "If confirmed, restore safe cold holding.",
                 "status": "Completed",
-                "observations": "",
+                "observations": "Cold unit was holding at a safe temperature.",
                 "suggested_by_ai": True,
                 "inspector_verified": True,
-                "completion_verified": True,
             }
         ]
         with patch(
@@ -140,7 +147,16 @@ class VisitReviewTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["status"], "Submitted")
         self.assertTrue(response.json()["checklist"][0]["inspector_verified"])
-        self.assertTrue(response.json()["checklist"][0]["completion_verified"])
+        self.assertEqual(response.json()["checklist"][0]["verified_by"], "Inspector A")
+        self.assertEqual(
+            datetime.fromisoformat(
+                response.json()["checklist"][0]["verified_at"].replace(
+                    "Z",
+                    "+00:00",
+                )
+            ),
+            datetime(2026, 12, 1, 10, tzinfo=timezone.utc),
+        )
         self.assertEqual(
             save.call_args.args[2][0]["finding"],
             checklist[0]["finding"],
@@ -154,6 +170,27 @@ class VisitReviewTests(unittest.TestCase):
                 "finding": "Check the reported condition.",
                 "corrective_action": "If confirmed, correct the condition.",
                 "status": "Partially Completed",
+                "observations": "",
+                "suggested_by_ai": False,
+                "inspector_verified": False,
+            }
+        ]
+        with patch("app.save_inspection_visit") as save:
+            response = self.client.post(
+                "/api/visits/visit-test/submit",
+                json={"observations": "", "checklist": checklist},
+            )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("observations", response.json()["detail"])
+        save.assert_not_called()
+
+    def test_submit_requires_observations_for_completed_items(self) -> None:
+        checklist = [
+            {
+                "finding": "Check the reported condition.",
+                "corrective_action": "Correct the condition.",
+                "status": "Completed",
                 "observations": "",
                 "suggested_by_ai": False,
                 "inspector_verified": False,
