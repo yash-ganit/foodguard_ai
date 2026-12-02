@@ -1,7 +1,12 @@
+import logging
+
 from connections import connect_gold, connect_lakebase
 
 
 def main() -> None:
+    from logging_config import configure_logging
+
+    configure_logging()
     lakebase = connect_lakebase()
     try:
         assert lakebase.run("SELECT 1")[0][0] == 1
@@ -16,7 +21,7 @@ def main() -> None:
     finally:
         gold.close()
 
-    print("Gold and Lakebase connections succeeded.")
+    logging.getLogger(__name__).info("Gold and Lakebase connections succeeded")
 
 
 if __name__ == "__main__":

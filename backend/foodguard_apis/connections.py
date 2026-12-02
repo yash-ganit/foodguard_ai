@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 from urllib.parse import urlparse
@@ -8,6 +9,7 @@ from databricks.sdk import WorkspaceClient
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).with_name(".env"))
+logger = logging.getLogger(__name__)
 
 
 def _required_setting(name: str) -> str:
@@ -24,6 +26,7 @@ def create_workspace_client() -> WorkspaceClient:
 
 
 def connect_gold():
+    logger.debug("Connecting to Databricks Gold")
     workspace = create_workspace_client()
     hostname = urlparse(workspace.config.host).hostname
     if not hostname:
@@ -37,6 +40,7 @@ def connect_gold():
 
 
 def connect_lakebase(timeout: int = 30):
+    logger.debug("Connecting to Lakebase")
     workspace = create_workspace_client()
     endpoint = _required_setting("LAKEBASE_ENDPOINT")
     credential = workspace.postgres.generate_database_credential(endpoint=endpoint)

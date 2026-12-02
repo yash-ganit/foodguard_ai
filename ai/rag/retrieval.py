@@ -1,3 +1,4 @@
+import logging
 from functools import lru_cache
 from typing import Any
 
@@ -6,12 +7,14 @@ from backend.foodguard_apis.connections import connect_lakebase
 TABLE = "public.food_safety_knowledge"
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 EMBEDDING_DIMENSIONS = 384
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
 def _model() -> Any:
     from sentence_transformers import SentenceTransformer
 
+    logger.info("Loading knowledge embedding model=%s", EMBEDDING_MODEL)
     return SentenceTransformer(EMBEDDING_MODEL)
 
 
@@ -29,10 +32,11 @@ def vector_literal(values: list[float]) -> str:
 
 
 def retrieve_knowledge(text: str, limit: int = 8) -> list[dict[str, Any]]:
+    logger.debug("Retrieving food-safety knowledge limit=%d", limit)
     embedding = vector_literal(embed_texts([text])[0])
     connection = connect_lakebase()
     try:
-        return [
+        results = [
             {
                 "source": source,
                 "page_number": page_number,
@@ -51,5 +55,7 @@ def retrieve_knowledge(text: str, limit: int = 8) -> list[dict[str, Any]]:
                 limit=limit,
             )
         ]
+        logger.debug("Retrieved food-safety knowledge count=%d", len(results))
+        return results
     finally:
         connection.close()

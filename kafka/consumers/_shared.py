@@ -1,7 +1,10 @@
 import json
+import logging
 from typing import Any, Callable
 
 from kafka.config import BOOTSTRAP_SERVERS, WORKFLOW_INPUT_EVENT_TYPES
+
+logger = logging.getLogger(__name__)
 
 
 def process_event(
@@ -39,6 +42,9 @@ def process_message(
 def run_consumer(topics: list[str]) -> None:
     from confluent_kafka import Consumer, KafkaError
 
+    from logging_config import configure_logging
+
+    configure_logging()
     consumer = Consumer(
         {
             "bootstrap.servers": BOOTSTRAP_SERVERS,
@@ -48,6 +54,11 @@ def run_consumer(topics: list[str]) -> None:
         }
     )
     consumer.subscribe(topics)
+    logger.info(
+        "Started workflow consumer bootstrap_servers=%s topics=%s",
+        BOOTSTRAP_SERVERS,
+        ",".join(topics),
+    )
     try:
         while True:
             message = consumer.poll(1)
@@ -58,8 +69,23 @@ def run_consumer(topics: list[str]) -> None:
                     continue
                 raise RuntimeError(f"Kafka consumer error: {message.error()}")
 
-            processed = process_message(consumer, message)
+            try:
+                processed = process_message(consumer, message)
+            except Exception:
+                logger.exception(
+                    "Failed processing workflow message topic=%s partition=%s offset=%s",
+                    message.topic(),
+                    message.partition(),
+                    message.offset(),
+                )
+                raise
             outcome = "processed" if processed else "already processed"
-            print(f"workflow {outcome} event {message.key()!r}")
+            logger.info(
+                "Workflow event %s event_id=%s topic=%s",
+                outcome,
+                message.key(),
+                message.topic(),
+            )
     finally:
         consumer.close()
+        logger.info("Workflow consumer stopped")

@@ -28,6 +28,12 @@ npm run dev
 
 The inspection follow-ups view reads case and summary data from FastAPI. Cases
 come from Lakebase and are linked to individual inspections in Databricks Gold.
+The Supervisor review tab lists cases with submitted, complete visits. Open a
+case there to review visit observations and checklist evidence, then approve
+closure or request follow-up. In this unauthenticated PoC, the current user is
+treated as the supervisor; new cases are assigned to that user for inspector
+steps. The dashboard refreshes case states automatically while the Kafka
+workflow consumer processes events.
 The Establishment history view searches the Gold layer and displays each
 establishment's inspection history. It offers one create-case action per
 establishment, linked to the most recent inspection without a case. Checklist

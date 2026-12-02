@@ -1,3 +1,5 @@
+import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from typing import AsyncIterator, Literal
@@ -5,8 +7,12 @@ from typing import AsyncIterator, Literal
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.requests import Request
+from starlette.responses import Response
 
 from ai_resources import ai_resource_session
+from logging_config import configure_logging
 from repositories import (
     create_inspection_case,
     create_inspection_visit,
@@ -34,6 +40,9 @@ from summarizer import (
     recommend_corrective_actions,
     summarize_violations,
 )
+
+configure_logging()
+logger = logging.getLogger(__name__)
 
 
 class DashboardCase(BaseModel):
@@ -195,9 +204,12 @@ class ViolationSummary(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    logger.info("Starting FoodGuard API")
     initialize_lakebase()
     verify_gold_tables()
+    logger.info("FoodGuard API startup checks completed")
     yield
+    logger.info("Stopping FoodGuard API")
 
 
 app = FastAPI(title="FoodGuard API", version="0.1.0", lifespan=lifespan)
@@ -213,6 +225,39 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def log_requests(
+    request: Request,
+    call_next: RequestResponseEndpoint,
+) -> Response:
+    started_at = time.perf_counter()
+    logger.debug(
+        "Request started method=%s path=%s",
+        request.method,
+        request.url.path,
+    )
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception(
+            "Request failed method=%s path=%s",
+            request.method,
+            request.url.path,
+        )
+        raise
+
+    duration_ms = (time.perf_counter() - started_at) * 1000
+    log = logger.error if response.status_code >= 500 else logger.info
+    log(
+        "Request completed method=%s path=%s status=%s duration_ms=%.1f",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
 
 
 @app.get("/health")
@@ -279,6 +324,12 @@ def create_case(request: CreateCaseRequest) -> dict:
             status_code=409,
             detail="A case already exists for this inspection.",
         )
+    logger.info(
+        "Created case case_id=%s inspection_id=%s checklist_items=%d",
+        case["case_id"],
+        request.inspection_id,
+        len(checklist),
+    )
     return {**case, "checklist": checklist}
 
 
@@ -291,6 +342,11 @@ def _checklist_suggestions(context: dict) -> list[dict]:
             context["violations"],
             history_context=context["history_context"],
         )
+    logger.debug(
+        "Generated checklist suggestions establishment_key=%s count=%d",
+        context["establishment_key"],
+        len(recommendations),
+    )
     return [
         {
             **item,
@@ -326,6 +382,7 @@ def assign_case(case_id: str, request: CaseAssignmentRequest) -> dict:
     )
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found.")
+    logger.info("Assigned case case_id=%s", case_id)
     return case
 
 
@@ -352,6 +409,11 @@ def save_case_checklist(
     saved = persist_case_checklist(case_id, checklist)
     if saved is None:
         raise HTTPException(status_code=404, detail="Case not found.")
+    logger.info(
+        "Updated case checklist case_id=%s items=%d",
+        case_id,
+        len(saved),
+    )
     return saved
 
 
@@ -414,6 +476,11 @@ def review_case(
                 "completed and verified visit with no active visit."
             ),
         )
+    logger.info(
+        "Recorded supervisor review case_id=%s decision=%s",
+        case_id,
+        request.decision,
+    )
     return {
         "case_id": case_id,
         "status": case["status"],
@@ -453,6 +520,12 @@ def create_visit(case_id: str, request: CreateVisitRequest) -> dict:
             status_code=409,
             detail="The case is closed or already has an active visit.",
         )
+    logger.info(
+        "Created inspection visit case_id=%s visit_id=%s type=%s",
+        case_id,
+        visit["visit_id"],
+        request.visit_type,
+    )
     return visit
 
 
@@ -483,6 +556,7 @@ def start_visit(visit_id: str) -> dict:
             status_code=409,
             detail="Assign an inspector before starting this scheduled visit.",
         )
+    logger.info("Started inspection visit visit_id=%s", visit_id)
     return visit
 
 
@@ -529,6 +603,12 @@ def _save_visit(
                 else "Draft visit not found; submitted visits cannot be changed."
             ),
         )
+    logger.info(
+        "%s visit visit_id=%s checklist_items=%d",
+        "Submitted inspection" if submit else "Saved inspection draft",
+        visit_id,
+        len(checklist),
+    )
     return visit
 
 
@@ -557,7 +637,13 @@ def search_establishments(
             status_code=422,
             detail="Search query must contain at least two characters.",
         )
-    return search_gold_establishments(query, limit, offset)
+    result = search_gold_establishments(query, limit, offset)
+    logger.debug(
+        "Searched establishments result_count=%d has_more=%s",
+        len(result["establishments"]),
+        result["has_more"],
+    )
+    return result
 
 
 @app.get(
@@ -587,6 +673,11 @@ def create_violation_summary(inspection_id: int) -> dict:
         }
     with ai_resource_session():
         summary = summarize_violations(inspection_id, violations)
+    logger.info(
+        "Summarized inspection violations inspection_id=%s count=%d",
+        inspection_id,
+        len(violations),
+    )
     return {
         "inspection_id": inspection_id,
         "violation_count": len(violations),

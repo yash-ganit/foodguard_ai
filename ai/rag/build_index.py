@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ DOCUMENTS = (
 CHUNK_SIZE = 1200
 CHUNK_OVERLAP = 180
 INSERT_BATCH_SIZE = 10
+logger = logging.getLogger(__name__)
 
 CREATE_TABLE = f"""
 CREATE TABLE IF NOT EXISTS {TABLE} (
@@ -112,7 +114,12 @@ def _insert_batch(
 
 
 def main() -> None:
+    from logging_config import configure_logging
+
+    configure_logging()
+    logger.info("Building food-safety knowledge index")
     chunks = _read_documents()
+    logger.info("Extracted knowledge chunks count=%d", len(chunks))
     embeddings = embed_texts([content for _, _, _, content in chunks])
     rows = [
         (*chunk, embedding)
@@ -134,12 +141,17 @@ def main() -> None:
                 connection,
                 rows[start : start + INSERT_BATCH_SIZE],
             )
+            logger.debug(
+                "Stored knowledge chunks through=%d total=%d",
+                min(start + INSERT_BATCH_SIZE, len(rows)),
+                len(rows),
+            )
         connection.run(CREATE_INDEX)
         connection.run("COMMIT")
     finally:
         connection.close()
 
-    print(f"Stored {len(rows)} knowledge chunks in {TABLE}.")
+    logger.info("Stored knowledge chunks count=%d table=%s", len(rows), TABLE)
 
 
 if __name__ == "__main__":

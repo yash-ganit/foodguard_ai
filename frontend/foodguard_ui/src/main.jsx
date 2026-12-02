@@ -6,6 +6,7 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api"
 ).replace(/\/$/, "");
 const ESTABLISHMENTS_PAGE_SIZE = 25;
+const CURRENT_USER = "Supervisor";
 
 async function getJson(path) {
   const response = await fetch(`${API_BASE_URL}${path}`);
@@ -54,7 +55,6 @@ function CaseForm({
     creating && establishment
       ? `/establishments/${encodeURIComponent(establishment.establishment_key)}/checklist-suggestions`
       : null;
-  const [inspector, setInspector] = useState(existingCase?.inspector || "");
   const [dueDate, setDueDate] = useState(existingCase?.due_date || "");
   const [checklist, setChecklist] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -136,11 +136,11 @@ function CaseForm({
       const data = creating
         ? {
             inspection_id: inspection.inspection_id,
-            inspector: inspector.trim() || null,
+            inspector: CURRENT_USER,
             due_date: dueDate,
             checklist,
           }
-        : { inspector, due_date: dueDate };
+        : { inspector: CURRENT_USER, due_date: dueDate };
       onSaved(await sendJson(path, creating ? "POST" : "PATCH", data));
     } catch (requestError) {
       setError(requestError.message);
@@ -158,7 +158,7 @@ function CaseForm({
         aria-labelledby="case-form-heading"
       >
         <h2 id="case-form-heading">
-          {creating ? "Create establishment case" : "Assign inspection case"}
+          {creating ? "Create establishment case" : "Assign case to supervisor"}
         </h2>
         <p>
           {creating
@@ -167,15 +167,8 @@ function CaseForm({
         </p>
         <form className="case-form" onSubmit={submit}>
           <label>
-            Inspector{creating ? " (optional)" : ""}
-            <input
-              autoFocus
-              required={!creating}
-              maxLength="100"
-              value={inspector}
-              onChange={(event) => setInspector(event.target.value)}
-              placeholder="Inspector name"
-            />
+            Assigned to
+            <input value={CURRENT_USER} readOnly />
           </label>
           <label>
             Due date
@@ -581,7 +574,6 @@ function CaseChecklistEditor({ caseItem, onClose, onSaved }) {
 
 function CaseSupervisorReview({ caseItem, onClose, onReviewed }) {
   const [review, setReview] = useState(null);
-  const [reviewer, setReviewer] = useState("");
   const [reviewNotes, setReviewNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -606,12 +598,12 @@ function CaseSupervisorReview({ caseItem, onClose, onReviewed }) {
         `/cases/${encodeURIComponent(caseItem.id)}/supervisor-review`,
         "POST",
         {
-          reviewed_by: reviewer.trim(),
+          reviewed_by: CURRENT_USER,
           review_notes: reviewNotes.trim(),
           decision,
         },
       );
-      onReviewed();
+      onReviewed(decision);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -630,7 +622,7 @@ function CaseSupervisorReview({ caseItem, onClose, onReviewed }) {
         className="case-dialog visit-dialog"
         role="dialog"
         aria-modal="true"
-      aria-labelledby="supervisor-review-heading"
+        aria-labelledby="supervisor-review-heading"
       >
         <div className="visit-dialog-header">
           <div>
@@ -684,14 +676,8 @@ function CaseSupervisorReview({ caseItem, onClose, onReviewed }) {
                 onSubmit={(event) => handleReview(event, "approve")}
               >
                 <label>
-                  Reviewer
-                  <input
-                    autoFocus
-                    required
-                    maxLength="100"
-                    value={reviewer}
-                    onChange={(event) => setReviewer(event.target.value)}
-                  />
+                  Supervisor
+                  <input autoFocus value={CURRENT_USER} readOnly />
                 </label>
                 <label>
                   Review notes
@@ -708,15 +694,14 @@ function CaseSupervisorReview({ caseItem, onClose, onReviewed }) {
                     className="history-toggle"
                     type="button"
                     onClick={(event) => handleReview(event, "request_followup")}
-                    disabled={saving || !reviewer.trim() || !reviewNotes.trim()}
+                    disabled={saving || !reviewNotes.trim()}
                   >
                     {saving ? "Saving…" : "Request follow-up"}
                   </button>
                   <button
                     className="primary-action"
                     type="submit"
-                    onClick={(event) => handleReview(event, "approve")}
-                    disabled={saving || !reviewer.trim() || !reviewNotes.trim()}
+                    disabled={saving || !reviewNotes.trim()}
                   >
                     {saving ? "Saving…" : "Approve closure"}
                   </button>
@@ -1455,6 +1440,7 @@ function App() {
   const [checklistCase, setChecklistCase] = useState(null);
   const [supervisorCase, setSupervisorCase] = useState(null);
   const [visitCase, setVisitCase] = useState(null);
+  const [reviewNotice, setReviewNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -1464,7 +1450,6 @@ function App() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     setError("");
 
     async function loadDashboard() {
@@ -1486,12 +1471,23 @@ function App() {
     };
   }, [dashboardVersion]);
 
+  useEffect(() => {
+    const interval = window.setInterval(
+      () => setDashboardVersion((version) => version + 1),
+      10000,
+    );
+    return () => window.clearInterval(interval);
+  }, []);
+
   const search = query.trim().toLowerCase();
   const filteredCases = dashboard.cases.filter((item) =>
     [item.id, item.establishment, item.address, item.inspector]
       .join(" ")
       .toLowerCase()
       .includes(search),
+  );
+  const reviewCases = dashboard.cases.filter(
+    (item) => item.status === "UNDER_REVIEW",
   );
 
   return (
@@ -1500,9 +1496,13 @@ function App() {
         <div>
           <p className="eyebrow">FOOD SAFETY OPERATIONS</p>
           <h1>Inspection follow-ups</h1>
-          <p className="intro">A quick view of cases that need attention.</p>
+          <p className="intro">
+            Manage cases, inspections, and closure as the supervisor.
+          </p>
         </div>
-        <span className="demo-label">Databricks Gold · Lakebase</span>
+        <span className="demo-label">
+          Supervisor · Databricks Gold · Lakebase
+        </span>
       </header>
 
       <nav className="view-tabs" aria-label="Dashboard views">
@@ -1515,6 +1515,15 @@ function App() {
           Inspection follow-ups
         </button>
         <button
+          className={view === "reviews" ? "selected" : ""}
+          type="button"
+          aria-current={view === "reviews" ? "page" : undefined}
+          onClick={() => setView("reviews")}
+        >
+          Supervisor review
+          {reviewCases.length > 0 && ` (${reviewCases.length})`}
+        </button>
+        <button
           className={view === "history" ? "selected" : ""}
           type="button"
           aria-current={view === "history" ? "page" : undefined}
@@ -1523,6 +1532,12 @@ function App() {
           Establishment history
         </button>
       </nav>
+
+      {reviewNotice && (
+        <p className="history-message" role="status">
+          {reviewNotice}
+        </p>
+      )}
 
       {view === "cases" && (
         <>
@@ -1610,13 +1625,13 @@ function App() {
                       </td>
                       <td>
                         {["OPEN", "ASSIGNED"].includes(item.status) ? (
-                        <button
-                          className="history-toggle"
-                          type="button"
-                          onClick={() => setAssignmentCase(item)}
-                        >
-                          Assign
-                        </button>
+                          <button
+                            className="history-toggle"
+                            type="button"
+                            onClick={() => setAssignmentCase(item)}
+                          >
+                            Assign to supervisor
+                          </button>
                         ) : (
                           "—"
                         )}
@@ -1668,6 +1683,82 @@ function App() {
         </>
       )}
 
+      {view === "reviews" && (
+        <section className="case-section" aria-labelledby="reviews-heading">
+          <div className="section-header">
+            <div>
+              <h2 id="reviews-heading">Cases awaiting supervisor review</h2>
+              <p>
+                Review the submitted visit and approve closure or request
+                follow-up work.
+              </p>
+            </div>
+            <button
+              className="history-toggle"
+              type="button"
+              onClick={refreshDashboard}
+            >
+              Refresh
+            </button>
+          </div>
+          {error && (
+            <p className="error" role="alert">
+              Could not load review cases: {error}. Check that the API is
+              running.
+            </p>
+          )}
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Establishment</th>
+                  <th scope="col">Case</th>
+                  <th scope="col">Assigned to</th>
+                  <th scope="col">Due</th>
+                  <th scope="col">Review</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reviewCases.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <strong>{item.establishment}</strong>
+                      <span className="secondary">{item.address}</span>
+                    </td>
+                    <td>{item.id}</td>
+                    <td>{item.inspector || "—"}</td>
+                    <td>{item.due}</td>
+                    <td>
+                      <button
+                        className="primary-action"
+                        type="button"
+                        onClick={() => setSupervisorCase(item)}
+                      >
+                        Review and decide
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {loading && (
+                  <tr>
+                    <td className="empty" colSpan="5">
+                      Loading review cases…
+                    </td>
+                  </tr>
+                )}
+                {!loading && !error && reviewCases.length === 0 && (
+                  <tr>
+                    <td className="empty" colSpan="5">
+                      No cases are awaiting supervisor review.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {view === "history" && (
         <HistoricEstablishments onCaseChanged={refreshDashboard} />
       )}
@@ -1697,15 +1788,23 @@ function App() {
         <CaseSupervisorReview
           caseItem={supervisorCase}
           onClose={() => setSupervisorCase(null)}
-          onReviewed={() => {
+          onReviewed={(decision) => {
             setSupervisorCase(null);
+            setReviewNotice(
+              decision === "approve"
+                ? `Closure approved for ${supervisorCase.id}. The workflow will remove it from active cases when closure is confirmed.`
+                : `Follow-up requested for ${supervisorCase.id}. The case will return to the follow-up workflow.`,
+            );
             refreshDashboard();
           }}
         />
       )}
       {visitCase && (
         <VisitManager
-          caseItem={visitCase}
+          caseItem={
+            dashboard.cases.find((item) => item.id === visitCase.id) ||
+            visitCase
+          }
           onClose={() => setVisitCase(null)}
           onChanged={refreshDashboard}
         />

@@ -1,9 +1,11 @@
 import json
-import sys
+import logging
 import time
 from typing import Any, Callable
 
 from kafka.config import BOOTSTRAP_SERVERS
+
+logger = logging.getLogger(__name__)
 
 
 def publish_pending(
@@ -20,6 +22,7 @@ def publish_pending(
     events = fetch_pending()
     if not events:
         return 0
+    logger.debug("Publishing pending outbox events count=%d", len(events))
 
     deliveries: list[tuple[str, str | None]] = []
     for event_id, topic, aggregate_id, payload in events:
@@ -38,15 +41,22 @@ def publish_pending(
         record_deliveries(deliveries)
     for event_id, error in deliveries:
         if error:
-            print(f"Kafka delivery failed for event {event_id}: {error}", file=sys.stderr)
+            logger.error("Kafka delivery failed event_id=%s error=%s", event_id, error)
     if remaining:
         raise TimeoutError(f"Kafka did not acknowledge {remaining} event(s).")
-    return sum(error is None for _, error in deliveries)
+    published = sum(error is None for _, error in deliveries)
+    if published:
+        logger.info("Published outbox events count=%d", published)
+    return published
 
 
 def main() -> None:
     from confluent_kafka import Producer
 
+    from logging_config import configure_logging
+
+    configure_logging()
+    logger.info("Starting outbox publisher bootstrap_servers=%s", BOOTSTRAP_SERVERS)
     producer = Producer(
         {
             "bootstrap.servers": BOOTSTRAP_SERVERS,
@@ -56,8 +66,12 @@ def main() -> None:
         }
     )
     while True:
-        if not publish_pending(producer):
-            time.sleep(2)
+        try:
+            if not publish_pending(producer):
+                time.sleep(2)
+        except Exception:
+            logger.exception("Outbox publisher failed")
+            raise
 
 
 if __name__ == "__main__":

@@ -18,6 +18,8 @@ services:
     tmpfs:
       - /root/.databricks:rw,size=64m
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       OLLAMA_BASE_URL: http://qwen3:11434
       OLLAMA_MODEL: qwen3:0.6b
@@ -106,6 +108,8 @@ services:
       - path: backend/foodguard_apis/.env
         required: false
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     command: ["python", "-m", "kafka.create_topics"]
     depends_on:
@@ -132,6 +136,8 @@ services:
     tmpfs:
       - /root/.databricks:rw,size=64m
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     command: ["python", "-m", "kafka.producers.event_publisher"]
     depends_on:
@@ -158,6 +164,8 @@ services:
     tmpfs:
       - /root/.databricks:rw,size=64m
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     command: ["python", "-m", "kafka.consumers.workflow_consumer"]
     depends_on:
@@ -201,6 +209,8 @@ services:
       dockerfile: backend/foodguard_apis/Dockerfile.coordinator
     profiles: ["full"]
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-}
       COMPOSE_PROJECT_NAME: foodguard_ai
       DOCKER_HOST: unix:///var/run/docker.sock
     volumes:

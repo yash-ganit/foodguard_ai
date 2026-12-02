@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import time
 from typing import Any
 
 import requests
@@ -14,6 +16,7 @@ OLLAMA_BASE_URL = os.getenv(
 ).rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:0.6b")
 RECOMMENDATIONS_PER_BATCH = 5
+logger = logging.getLogger(__name__)
 
 
 class ChecklistRecommendation(BaseModel):
@@ -33,6 +36,8 @@ def _generate(
     max_tokens: int,
     output_format: dict[str, Any] | None = None,
 ) -> str:
+    started_at = time.perf_counter()
+    logger.info("Requesting model output model=%s", OLLAMA_MODEL)
     request = {
         "model": OLLAMA_MODEL,
         "prompt": prompt,
@@ -79,6 +84,12 @@ def _generate(
             status_code=502,
             detail="The Qwen3 model returned an empty response.",
         )
+    logger.debug(
+        "Model request completed model=%s duration_ms=%.1f response_chars=%d",
+        OLLAMA_MODEL,
+        (time.perf_counter() - started_at) * 1000,
+        len(summary),
+    )
     return summary.strip()
 
 
@@ -106,6 +117,13 @@ def recommend_corrective_actions(
     violations: list[dict[str, Any]],
     history_context: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
+    logger.info(
+        "Generating checklist recommendations establishment_key=%s "
+        "violations=%d history_records=%d",
+        establishment_key,
+        len(violations),
+        len(history_context or []),
+    )
     recommendations = []
     seen_findings = set()
     citations = [

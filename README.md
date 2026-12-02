@@ -82,6 +82,18 @@ docker compose -f compose.yaml -f compose.full.yaml --profile full down --remove
 This frees the project containers while preserving named volumes, including
 the downloaded Qwen3 model. Run this command from the repository root.
 
+Application logs are written to container stdout/stderr only; FoodGuard does
+not create or persist log files. Follow all service logs with:
+
+```bash
+docker compose -f compose.yaml -f compose.full.yaml --profile full logs -f --tail=100
+```
+
+Pass a service name (for example, `api` or `workflow_consumer`) to follow only
+that container. Python services default to `DEBUG` in the development
+environment; set `APP_ENV=production` to default to `INFO`, or override either
+environment's level with `LOG_LEVEL`.
+
 ## Further reading
 
 - [Domain rules and PoC boundaries](docs/project_context.md)

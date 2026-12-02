@@ -9,6 +9,7 @@ import docker
 from docker.errors import DockerException
 
 PROJECT_NAME = os.getenv("COMPOSE_PROJECT_NAME", "foodguard_ai")
+logger = logging.getLogger(__name__)
 CORE_SERVICES = (
     "workflow_consumer",
     "outbox_publisher",
@@ -40,12 +41,14 @@ class ResourceCoordinator:
         container.reload()
         if container.status != "running":
             container.start()
+            logger.info("Started Compose service=%s", service)
 
     def _stop(self, service: str) -> None:
         container = self._container(service)
         container.reload()
         if container.status == "running":
             container.stop(timeout=15)
+            logger.info("Stopped Compose service=%s", service)
 
     def _wait_healthy(self, service: str, timeout: int = 180) -> None:
         container = self._container(service)
@@ -59,6 +62,7 @@ class ResourceCoordinator:
                 )
             health = state.get("Health", {}).get("Status")
             if health == "healthy":
+                logger.info("Compose service is healthy service=%s", service)
                 return
             if health == "unhealthy":
                 raise RuntimeError(f"Compose service {service!r} is unhealthy.")
@@ -83,8 +87,10 @@ class ResourceCoordinator:
 
     def initialize(self) -> None:
         with self.lock:
+            logger.info("Initializing core resource mode")
             self._stop("qwen3")
             self._start_core()
+            logger.info("Core resource mode is ready")
 
     def start_ai(self) -> int:
         with self.lock:
@@ -96,9 +102,13 @@ class ResourceCoordinator:
                     self._start("qwen3")
                     self._wait_healthy("qwen3")
                 except (DockerException, RuntimeError, TimeoutError):
+                    logger.exception(
+                        "Could not start AI resource mode; restoring core mode"
+                    )
                     self._start_core()
                     raise
             self.ai_requests += 1
+            logger.info("AI resource mode active requests=%d", self.ai_requests)
             return self.ai_requests
 
     def stop_ai(self) -> int:
@@ -109,6 +119,7 @@ class ResourceCoordinator:
             if self.ai_requests == 0:
                 self._stop("qwen3")
                 self._start_core()
+            logger.info("AI resource mode released active_requests=%d", self.ai_requests)
             return self.ai_requests
 
 
@@ -148,7 +159,10 @@ class CoordinatorHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    from logging_config import configure_logging
+
+    configure_logging()
+    logger.info("Starting FoodGuard resource coordinator")
     coordinator = ResourceCoordinator()
     coordinator.initialize()
     CoordinatorHandler.coordinator = coordinator

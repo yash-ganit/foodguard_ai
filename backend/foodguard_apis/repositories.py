@@ -1,10 +1,13 @@
 import json
+import logging
 from datetime import date, datetime, timezone
 from typing import Any
 from uuid import uuid4
 
 from connections import connect_gold, connect_lakebase
 from kafka.config import REJECTED_TOPIC, STATE_TOPICS, TOPICS
+
+logger = logging.getLogger(__name__)
 
 CASE_TABLE = "public.inspection_cases"
 CASE_CHECKLIST_TABLE = "public.case_checklist_items"
@@ -119,6 +122,7 @@ CREATE TABLE IF NOT EXISTS {CONSUMER_EVENTS_TABLE} (
 
 
 def initialize_lakebase() -> None:
+    logger.info("Initializing Lakebase application tables")
     connection = connect_lakebase()
     try:
         connection.run(CREATE_CASE_TABLE)
@@ -209,6 +213,7 @@ def initialize_lakebase() -> None:
         connection.run(CREATE_CONSUMER_EVENTS_TABLE)
     finally:
         connection.close()
+    logger.info("Lakebase application tables are ready")
 
 
 def _enqueue_event(
@@ -239,6 +244,7 @@ def _enqueue_event(
 
 
 def verify_gold_tables() -> None:
+    logger.info("Verifying Databricks Gold tables")
     connection = connect_gold()
     try:
         with connection.cursor() as cursor:
@@ -246,6 +252,7 @@ def verify_gold_tables() -> None:
             cursor.execute(f"SELECT * FROM {INSPECTION_TABLE} LIMIT 0")
     finally:
         connection.close()
+    logger.info("Databricks Gold tables are available")
 
 
 def inspection_exists(inspection_id: int) -> bool:
@@ -296,6 +303,10 @@ def create_inspection_case(
         )
         if not rows:
             connection.run("ROLLBACK")
+            logger.info(
+                "Inspection already has a case inspection_id=%s",
+                inspection_id,
+            )
             return None
         case = _case_record(rows[0])
         _replace_case_checklist(connection, case["case_id"], checklist)
@@ -312,6 +323,11 @@ def create_inspection_case(
                 },
             )
         connection.run("COMMIT")
+        logger.debug(
+            "Committed new case case_id=%s checklist_items=%d",
+            case["case_id"],
+            len(checklist),
+        )
         return case
     except Exception:
         connection.run("ROLLBACK")
@@ -815,6 +831,11 @@ def create_inspection_visit(
         )
         visit = _load_visit(connection, visit_id)
         connection.run("COMMIT")
+        logger.debug(
+            "Committed visit snapshot visit_id=%s checklist_items=%d",
+            visit_id,
+            len(visit["checklist"]),
+        )
         return visit
     except Exception:
         connection.run("ROLLBACK")
@@ -968,6 +989,12 @@ def save_inspection_visit(
                 visit,
             )
         connection.run("COMMIT")
+        logger.debug(
+            "Committed visit update visit_id=%s submitted=%s checklist_items=%d",
+            visit_id,
+            submit,
+            len(checklist),
+        )
         return visit
     except Exception:
         connection.run("ROLLBACK")
@@ -979,7 +1006,7 @@ def save_inspection_visit(
 def read_pending_outbox(limit: int = 100) -> list[tuple[Any, ...]]:
     connection = connect_lakebase()
     try:
-        return connection.run(
+        events = connection.run(
             f"""
             SELECT event_id, topic, aggregate_id, payload
             FROM {OUTBOX_TABLE}
@@ -989,6 +1016,8 @@ def read_pending_outbox(limit: int = 100) -> list[tuple[Any, ...]]:
             """,
             limit=limit,
         )
+        logger.debug("Loaded pending outbox events count=%d", len(events))
+        return events
     finally:
         connection.close()
 
@@ -1043,6 +1072,10 @@ def process_workflow_event(event: dict[str, Any]) -> bool:
         )
         if not inserted:
             connection.run("ROLLBACK")
+            logger.debug(
+                "Ignoring duplicate workflow event event_id=%s",
+                event["event_id"],
+            )
             return False
 
         data = event["data"]
@@ -1242,6 +1275,12 @@ def process_workflow_event(event: dict[str, Any]) -> bool:
                 )
 
         if reason is not None:
+            logger.warning(
+                "Rejected workflow event event_id=%s case_id=%s reason=%s",
+                event["event_id"],
+                case_id,
+                reason,
+            )
             _enqueue_event(
                 connection,
                 "workflow_event_rejected",
@@ -1250,6 +1289,12 @@ def process_workflow_event(event: dict[str, Any]) -> bool:
                 topic=REJECTED_TOPIC,
             )
         else:
+            logger.info(
+                "Applied workflow event event_id=%s case_id=%s state=%s",
+                event["event_id"],
+                case_id,
+                next_state,
+            )
             _enqueue_event(
                 connection,
                 "case_state_changed",
