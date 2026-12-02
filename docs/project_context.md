@@ -45,7 +45,9 @@ another visit. Case closure remains a human decision.
   is part of an existing case by default, not a separate case.
 - New visit findings must not overwrite historical inspection findings.
 - Checklist states are `Completed`, `Partially Completed`, `Not Completed`, and
-  `Not Verified`. Partially completed items require observations.
+  `Not Verified`. Every submitted checklist item requires an inspector
+  observation; the assigned inspector and submission time are recorded as
+  verifier metadata.
 - AI output is advisory; authorized people make final decisions about
   violations, corrective actions, and case closure.
 - Each case has an editable checklist plan that must be reviewed before a visit
@@ -59,11 +61,11 @@ another visit. Case closure remains a human decision.
   any incomplete corrective action moves to `AWAITING_FOLLOWUP`; all actions
   must be completed and verified by the assigned inspector before the case
   enters `UNDER_REVIEW`.
-- Kafka consumers validate input events against Lakebase, the source of truth
-  for case state, visits, checklist outcomes, and supervisor decisions. Valid
-  decisions are routed to state-specific topics; stale or mismatched events go
-  to a rejected-event topic. A supervisor must approve closure or request
-  follow-up. Kafka never schedules a visit automatically.
+- The Kafka workflow consumer validates input events against Lakebase, the
+  source of truth for case state, visits, checklist outcomes, and supervisor
+  decisions. Valid decisions are routed to state-specific topics; stale or
+  mismatched events go to a rejected-event topic. A supervisor must approve
+  closure or request follow-up. Kafka never schedules a visit automatically.
 - Kafka events represent case creation, assignment, work start, visit
   submission, and supervisor review. Individual checklist edits are not events;
   PostgreSQL remains the system of record.
@@ -82,11 +84,11 @@ data. Users review and approve AI recommendations while preparing the case
 checklist; the approved plan is saved in Lakebase and copied into each visit.
 Visit outcomes are stored separately. Checklists have a 50-item PoC soft
 limit. A local Kafka broker, business-event topics, a Lakebase transactional
-outbox, and idempotent consumer receipts are also part of the PoC. The workflow
-consumer validates state transitions and routes them via the transactional
-outbox; only an approved supervisor decision closes a case. Notification delivery,
-authentication and roles, and analytics remain future capabilities unless a
-task explicitly asks to implement them.
+outbox, and an idempotent workflow consumer are also part of the PoC. The
+workflow consumer validates state transitions and routes them via the
+transactional outbox; only an approved supervisor decision closes a case.
+Notification delivery, authentication and roles, and analytics remain future
+capabilities unless a task explicitly asks to implement them.
 
 The full specification describes a broader target architecture and stretch
 goals. Do not add those components or production infrastructure just because

@@ -251,8 +251,6 @@ def _normalize_case_checklist(
                 status_code=422,
                 detail="Checklist findings and actions cannot be blank.",
             )
-        values["verified_by"] = None
-        values["verified_at"] = None
         if item.suggested_by_ai and not item.inspector_verified:
             raise HTTPException(
                 status_code=422,
@@ -516,8 +514,6 @@ def _save_visit(
                 status_code=422,
                 detail="Review and approve each AI suggestion before submitting.",
             )
-        values["verified_by"] = None
-        values["verified_at"] = None
         checklist.append(values)
 
     visit = save_inspection_visit(

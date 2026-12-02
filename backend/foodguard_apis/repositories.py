@@ -1030,28 +1030,6 @@ def record_outbox_deliveries(
         connection.close()
 
 
-def record_consumed_event(consumer_name: str, event: dict[str, Any]) -> bool:
-    connection = connect_lakebase()
-    try:
-        rows = connection.run(
-            f"""
-            INSERT INTO {CONSUMER_EVENTS_TABLE}
-                (consumer_name, event_id, event_type, payload)
-            VALUES
-                (:consumer_name, :event_id, :event_type, CAST(:payload AS JSONB))
-            ON CONFLICT (consumer_name, event_id) DO NOTHING
-            RETURNING event_id
-            """,
-            consumer_name=consumer_name,
-            event_id=event["event_id"],
-            event_type=event["event_type"],
-            payload=json.dumps(event),
-        )
-        return bool(rows)
-    finally:
-        connection.close()
-
-
 def process_workflow_event(event: dict[str, Any]) -> bool:
     connection = connect_lakebase()
     try:

@@ -50,8 +50,10 @@ starts work for an assigned inspector. Inspectors can edit visit-specific
 checklist items and observations, save a draft with `PUT /api/visits/{visit_id}`,
 and submit with `POST /api/visits/{visit_id}/submit`. Checklist items use
 `Completed`, `Partially Completed`, `Not Completed`, or `Not Verified`;
-partially completed items require observations. Completed items must also be
-explicitly marked as completion-verified before the case can enter review.
+every submitted item requires an inspector observation. On submission,
+Lakebase records the assigned inspector and server timestamp as verifier for
+each item. The workflow consumer requires all items to be completed and
+verified by that inspector before the case can enter review.
 Submitted visits cannot be edited.
 
 Visit submission writes one event to the Lakebase outbox without changing the
@@ -87,7 +89,8 @@ are stored in Lakebase, separate from historical Gold inspection data.
 The visit tables are `public.inspection_visits` (case, visit type/date, draft
 or submitted status, observations, and timestamps) and
 `public.visit_checklist_items` (finding, corrective action, checklist status,
-observations, AI-suggestion marker, completion verification, and display order).
+observations, AI-suggestion marker, verifier, verification timestamp, and
+display order).
 Supervisor decisions are audited in `public.supervisor_reviews`. The editable case plan
 is stored in `public.case_checklist_items` and copied to each visit so later
 plan changes do not alter submitted or scheduled visit records.
@@ -130,7 +133,7 @@ docker compose --profile ai up -d
 ```
 
 The `kafka` profile starts the broker, creates topics, and runs the outbox
-publisher and three consumers. The `ai` profile runs only Qwen3.
+publisher and workflow consumer. The `ai` profile runs only Qwen3.
 
 For the complete POC, copy `backend/foodguard_apis/.env.example` to
 `backend/foodguard_apis/.env` and set the Databricks profile and connection
@@ -152,7 +155,7 @@ stops Kafka services before an AI request, starts Qwen3, then stops Qwen3 and
 restarts Kafka services after inference. The transactional outbox retains
 events while Kafka is stopped. This keeps the active AI phase within the 5 GiB
 container budget: API 768 MiB, UI 128 MiB, coordinator 128 MiB, and Qwen3 4
-GiB. Service CPU limits total at most 10.75 of the host's 12 logical CPUs. The
+GiB. Service CPU limits total at most 10.25 of the host's 12 logical CPUs. The
 coordinator requires Docker Engine socket access. Its code targets this
 Compose project's containers, but the mounted socket grants broad Docker host
 control; use this profile only in a trusted local POC environment and never
@@ -183,27 +186,23 @@ The input topics are `foodguard.case_created`, `foodguard.case_assigned`,
 invalid transitions are sent to `foodguard.workflow.rejected`. Event schemas
 are defined in `kafka/schemas/`. The `kafka_init` service creates the topics.
 
-Case creation, reassignment, and visit submission write an event to the
-Lakebase outbox in the same transaction as the business change. Draft checklist
-saves do not publish events. Start the publisher and consumers in separate
-terminals from the repository root:
+Case creation, assignment, work start, visit submission, and supervisor
+decisions write an event to the Lakebase outbox in the same transaction as the
+business change. Draft checklist saves do not publish events. Start the
+publisher and workflow consumer in separate terminals from the repository root:
 
 ```bash
 PYTHONPATH=backend/foodguard_apis python -m kafka.producers.event_publisher
-PYTHONPATH=backend/foodguard_apis python -m kafka.consumers.notification_consumer
 PYTHONPATH=backend/foodguard_apis python -m kafka.consumers.workflow_consumer
-PYTHONPATH=backend/foodguard_apis python -m kafka.consumers.ai_consumer
 ```
 
 The publisher marks an outbox row delivered only after Kafka acknowledges it.
 If it crashes after Kafka accepts an event but before Lakebase records the
-acknowledgement, it republishes the same event ID. Each consumer stores that ID
-with its consumer name in Lakebase before committing its Kafka offset. The
-workflow consumer applies each decision and writes its outcome to the outbox in
-one Lakebase transaction, making replay safe. The consumer subscribes only to
-input topics, not its own state-output topics. Scheduling follow-up visits
-remains a supervisor action in the cases dashboard. Notification delivery and
-the Kafka AI consumer remain PoC stubs.
+acknowledgement, it republishes the same event ID. The workflow consumer stores
+that ID in Lakebase before committing its Kafka offset, then applies each
+decision and writes its outcome to the outbox in one transaction, making replay
+safe. It subscribes only to input topics, not its own state-output topics.
+Scheduling follow-up visits remains a supervisor action in the cases dashboard.
 Violation summaries and checklist recommendations are served synchronously by
 FastAPI through Ollama. The local broker uses plaintext and is not intended for
 deployment.

@@ -141,32 +141,6 @@ services:
     cpus: 0.5
     restart: unless-stopped
 
-  notification_consumer:
-    image: foodguard_ai/backend:local
-    container_name: foodguard_ai_notification_consumer
-    build:
-      context: .
-      dockerfile: backend/foodguard_apis/Dockerfile
-    profiles: ["kafka", "full"]
-    env_file:
-      - path: backend/foodguard_apis/.env
-        required: false
-    volumes:
-      - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
-      - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
-      - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
-    tmpfs:
-      - /root/.databricks:rw,size=64m
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-    command: ["python", "-m", "kafka.consumers.notification_consumer"]
-    depends_on:
-      kafka_init:
-        condition: service_completed_successfully
-    mem_limit: 192m
-    cpus: 0.25
-    restart: unless-stopped
-
   workflow_consumer:
     image: foodguard_ai/backend:local
     container_name: foodguard_ai_workflow_consumer
@@ -186,32 +160,6 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     command: ["python", "-m", "kafka.consumers.workflow_consumer"]
-    depends_on:
-      kafka_init:
-        condition: service_completed_successfully
-    mem_limit: 192m
-    cpus: 0.25
-    restart: unless-stopped
-
-  ai_consumer:
-    image: foodguard_ai/backend:local
-    container_name: foodguard_ai_ai_consumer
-    build:
-      context: .
-      dockerfile: backend/foodguard_apis/Dockerfile
-    profiles: ["kafka", "full"]
-    env_file:
-      - path: backend/foodguard_apis/.env
-        required: false
-    volumes:
-      - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
-      - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
-      - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
-    tmpfs:
-      - /root/.databricks:rw,size=64m
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-    command: ["python", "-m", "kafka.consumers.ai_consumer"]
     depends_on:
       kafka_init:
         condition: service_completed_successfully

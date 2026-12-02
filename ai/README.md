@@ -19,7 +19,7 @@ docker compose --profile ai stop qwen3
 ```
 
 The `full` profile uses a resource coordinator to start Qwen only while FastAPI
-is generating a summary or checklist. Kafka consumers and the outbox publisher
-are stopped during inference and restarted afterward; pending outbox events
-remain in Lakebase. The Qwen model volume is shared between profiles so the
-model is downloaded only once.
+is generating a summary or checklist. The workflow consumer, outbox publisher,
+and broker are stopped during inference and restarted afterward; pending
+outbox events remain in Lakebase. The Qwen model volume is shared between
+profiles so the model is downloaded only once.

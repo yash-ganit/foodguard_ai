@@ -10,9 +10,7 @@ from docker.errors import DockerException
 
 PROJECT_NAME = os.getenv("COMPOSE_PROJECT_NAME", "foodguard_ai")
 CORE_SERVICES = (
-    "notification_consumer",
     "workflow_consumer",
-    "ai_consumer",
     "outbox_publisher",
 )
 

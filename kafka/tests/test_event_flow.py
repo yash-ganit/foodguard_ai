@@ -252,7 +252,6 @@ class EventFlowTests(unittest.TestCase):
             process_message(
                 consumer,
                 message,
-                "workflow",
                 workflow_handler=lambda value: record("workflow", value),
             )
 
@@ -261,7 +260,6 @@ class EventFlowTests(unittest.TestCase):
             process_message(
                 consumer,
                 message,
-                "workflow",
                 workflow_handler=lambda value: record("workflow", value),
             )
         )
@@ -276,7 +274,6 @@ class EventFlowTests(unittest.TestCase):
             process_message(
                 consumer,
                 FakeMessage(event()),
-                "workflow",
                 workflow_handler=lambda value: fail_to_record("workflow", value),
             )
         self.assertEqual(consumer.commits, 0)
@@ -285,7 +282,6 @@ class EventFlowTests(unittest.TestCase):
         handled = []
         self.assertTrue(
             process_event(
-                "workflow",
                 event(),
                 workflow_handler=lambda value: handled.append(value) or True,
             )
@@ -344,7 +340,7 @@ class EventFlowTests(unittest.TestCase):
             "event_type": "case_state_changed",
         }
         with self.assertRaisesRegex(ValueError, "Unsupported event type"):
-            process_event("workflow", output_event)
+            process_event(output_event)
 
     def test_case_and_outbox_commit_together(self):
         connection = FakeLakebase()
@@ -688,13 +684,14 @@ class EventFlowTests(unittest.TestCase):
             )
         )
 
-    def test_consumer_receipt_uses_database_unique_key_for_deduplication(self):
-        connection = FakeLakebase()
+    def test_workflow_consumer_receipt_deduplicates_before_processing(self):
+        connection = FakeLakebase(new_consumer_event=False)
         with patch.object(repositories, "connect_lakebase", return_value=connection):
-            self.assertTrue(repositories.record_consumed_event("workflow", event()))
-        query, parameters = connection.calls[0]
+            self.assertFalse(repositories.process_workflow_event(event()))
+        query, parameters = connection.calls[1]
         self.assertIn("ON CONFLICT (consumer_name, event_id) DO NOTHING", query)
         self.assertEqual(parameters["event_id"], "stable-event-id")
+        self.assertEqual(connection.calls[-1][0], "ROLLBACK")
 
 
 if __name__ == "__main__":
