@@ -20,11 +20,11 @@ WORKFLOW_INPUT_EVENT_TYPES = tuple(TOPICS)
 WORKFLOW_INPUT_TOPICS = tuple(TOPICS.values())
 
 STATE_TOPICS = {
-    "OPEN": "foodguard.case.open",
-    "ASSIGNED": "foodguard.case.assigned",
-    "IN_PROGRESS": "foodguard.case.in_progress",
-    "AWAITING_FOLLOWUP": "foodguard.case.awaiting_followup",
-    "UNDER_REVIEW": "foodguard.case.under_review",
-    "CLOSED": "foodguard.case.closed",
+    "OPEN": "foodguard.state.open",
+    "ASSIGNED": "foodguard.state.assigned",
+    "IN_PROGRESS": "foodguard.state.in_progress",
+    "AWAITING_FOLLOWUP": "foodguard.state.awaiting_followup",
+    "UNDER_REVIEW": "foodguard.state.under_review",
+    "CLOSED": "foodguard.state.closed",
 }
 REJECTED_TOPIC = "foodguard.workflow.rejected"

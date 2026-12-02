@@ -16,9 +16,10 @@ from repositories import (
     load_dashboard,
     read_case_checklist as load_case_checklist,
     read_case_supervisor_review,
-    read_case_followup_context,
+    read_establishment_checklist_context,
     read_visit,
     read_establishment_inspections,
+    read_open_case_establishment_key,
     read_inspection_violations,
     save_inspection_visit,
     start_inspection_visit,
@@ -281,21 +282,15 @@ def create_case(request: CreateCaseRequest) -> dict:
     return {**case, "checklist": checklist}
 
 
-@app.get(
-    "/api/inspections/{inspection_id}/checklist-suggestions",
-    response_model=list[CaseChecklistItem],
-)
-def get_inspection_checklist_suggestions(inspection_id: int) -> list[dict]:
-    if not inspection_exists(inspection_id):
-        raise HTTPException(status_code=404, detail="Inspection not found.")
-    violations = read_inspection_violations(inspection_id)
-    if violations is None:
-        raise HTTPException(status_code=404, detail="Inspection not found.")
-    if not violations:
+def _checklist_suggestions(context: dict) -> list[dict]:
+    if not context["violations"] and not context["has_case_checklist_context"]:
         return []
-
     with ai_resource_session():
-        recommendations = recommend_corrective_actions(inspection_id, violations)
+        recommendations = recommend_corrective_actions(
+            context["establishment_key"],
+            context["violations"],
+            history_context=context["history_context"],
+        )
     return [
         {
             **item,
@@ -304,6 +299,22 @@ def get_inspection_checklist_suggestions(inspection_id: int) -> list[dict]:
         }
         for item in recommendations
     ]
+
+
+@app.get(
+    "/api/establishments/{establishment_key}/checklist-suggestions",
+    response_model=list[CaseChecklistItem],
+)
+def get_establishment_checklist_suggestions(
+    establishment_key: int,
+) -> list[dict]:
+    context = read_establishment_checklist_context(establishment_key)
+    if context is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Establishment inspection history not found.",
+        )
+    return _checklist_suggestions(context)
 
 
 @app.patch("/api/cases/{case_id}/assignment", response_model=CaseRecord)
@@ -349,29 +360,16 @@ def save_case_checklist(
     response_model=list[CaseChecklistItem],
 )
 def get_case_checklist_suggestions(case_id: str) -> list[dict]:
-    context = read_case_followup_context(case_id)
-    if context is None:
+    establishment_key = read_open_case_establishment_key(case_id)
+    if establishment_key is None:
         raise HTTPException(status_code=404, detail="Open case not found.")
-    violations = read_inspection_violations(context["inspection_id"])
-    if violations is None:
-        raise HTTPException(status_code=404, detail="Linked inspection not found.")
-    if not violations:
-        return []
-
-    with ai_resource_session():
-        recommendations = recommend_corrective_actions(
-            context["inspection_id"],
-            violations,
-            followup_context=context["outstanding_items"],
+    context = read_establishment_checklist_context(establishment_key)
+    if context is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Establishment inspection history not found.",
         )
-    return [
-        {
-            **item,
-            "suggested_by_ai": True,
-            "inspector_verified": False,
-        }
-        for item in recommendations
-    ]
+    return _checklist_suggestions(context)
 
 
 @app.get(

@@ -173,6 +173,33 @@ def event():
 
 
 class EventFlowTests(unittest.TestCase):
+    def test_topic_names_do_not_collide_after_dot_normalization(self):
+        topics = (
+            set(TOPICS.values())
+            | set(STATE_TOPICS.values())
+            | {REJECTED_TOPIC}
+        )
+        normalized = [topic.replace(".", "_") for topic in topics]
+        self.assertEqual(len(normalized), len(set(normalized)))
+
+    def test_initialization_migrates_pending_state_topic_names(self):
+        connection = FakeLakebase()
+        with patch.object(repositories, "connect_lakebase", return_value=connection):
+            repositories.initialize_lakebase()
+
+        migrations = {
+            parameters["previous_topic"]: parameters["topic"]
+            for query, parameters in connection.calls
+            if "UPDATE public.event_outbox" in query
+        }
+        self.assertEqual(
+            migrations,
+            {
+                f"foodguard.case.{state.lower()}": topic
+                for state, topic in STATE_TOPICS.items()
+            },
+        )
+
     def test_topic_initialization_succeeds_when_topics_already_exist(self):
         admin = types.SimpleNamespace(
             list_topics=lambda timeout: types.SimpleNamespace(

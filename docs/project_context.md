@@ -43,6 +43,10 @@ another visit. Case closure remains a human decision.
   violation. A user must review the history before creating a case.
 - Cases link to a specific Gold inspection by `inspection_id`. A surprise visit
   is part of an existing case by default, not a separate case.
+- Checklist suggestions are generated at establishment scope using its Gold
+  inspection history and available Lakebase case, checklist, and visit history.
+  A new case remains linked to the most recent inspection without an existing
+  case.
 - New visit findings must not overwrite historical inspection findings.
 - Checklist states are `Completed`, `Partially Completed`, `Not Completed`, and
   `Not Verified`. Every submitted checklist item requires an inspector

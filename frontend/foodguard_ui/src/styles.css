@@ -165,6 +165,19 @@ h1 {
   font-size: 0.85rem;
 }
 
+.history-case-action {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+}
+
+.history-case-action .history-note,
+.history-case-action .history-message {
+  margin: 0;
+  text-align: left;
+}
+
 .history-toggle {
   padding: 7px 10px;
   border-color: #cfd9d4;
@@ -674,6 +687,11 @@ footer {
 
   .history-note {
     margin: 0 18px 16px;
+  }
+
+  .history-case-action {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .new-visit-form {

@@ -5,6 +5,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app import app
+from summarizer import recommend_corrective_actions
 
 
 def _saved_visit(checklist: list[dict]) -> dict:
@@ -40,29 +41,77 @@ class VisitReviewTests(unittest.TestCase):
         self.client.__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)
 
-    def test_followup_suggestions_use_incomplete_visit_context(self) -> None:
+    def test_checklist_generation_uses_case_history_without_citations(self) -> None:
+        history_context = [
+            {
+                "record_type": "visit_checklist_item",
+                "finding": "Check cold holding.",
+                "corrective_action": "Restore safe cold holding.",
+                "result": "Partially Completed",
+                "observations": "Unit remained warm.",
+            }
+        ]
+        recommendation = {
+            "finding": "Check whether cold storage is at a safe temperature.",
+            "corrective_action": "If confirmed, restore safe cold holding.",
+        }
+        model_response = (
+            '{"items": [{"finding": "Check whether cold storage is at a safe '
+            'temperature.", "corrective_action": "If confirmed, restore safe '
+            'cold holding."}]}'
+        )
+        with (
+            patch(
+                "summarizer.retrieve_knowledge",
+                return_value=[
+                    {
+                        "source": "food safety guide",
+                        "page_number": 1,
+                        "content": "Maintain safe cold holding.",
+                    }
+                ],
+            ) as retrieve,
+            patch(
+                "summarizer._generate",
+                return_value=model_response,
+            ) as generate,
+        ):
+            result = recommend_corrective_actions(123, [], history_context)
+
+        self.assertIn("case-management records", retrieve.call_args.args[0])
+        self.assertIn("visit_checklist_item", generate.call_args.args[0])
+        self.assertEqual(result, [recommendation])
+
+    def test_followup_suggestions_use_establishment_history_context(self) -> None:
         recommendations = [
             {
                 "finding": "Check whether cold storage is at a safe temperature.",
                 "corrective_action": "If confirmed, restore safe cold holding.",
             }
         ]
+        context = {
+            "establishment_key": 123,
+            "inspection_id": 42,
+            "violations": [{"inspection_id": 42, "code": 33}],
+            "history_context": [
+                {"record_type": "gold_inspection", "inspection_id": 42},
+                {
+                    "record_type": "case_checklist",
+                    "finding": "Check cold holding.",
+                    "corrective_action": "Restore safe cold holding.",
+                },
+            ],
+            "has_case_checklist_context": True,
+        }
         with (
             patch(
-                "app.read_case_followup_context",
-                return_value={
-                    "inspection_id": 42,
-                    "outstanding_items": [
-                        {
-                            "finding": "Check cold holding.",
-                            "corrective_action": "Restore safe cold holding.",
-                            "status": "Partially Completed",
-                            "observations": "Unit remained warm.",
-                        }
-                    ],
-                },
+                "app.read_open_case_establishment_key",
+                return_value=123,
             ),
-            patch("app.read_inspection_violations", return_value=[{"code": 33}]),
+            patch(
+                "app.read_establishment_checklist_context",
+                return_value=context,
+            ) as read_context,
             patch(
                 "app.recommend_corrective_actions",
                 return_value=recommendations,
@@ -74,23 +123,14 @@ class VisitReviewTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
+        read_context.assert_called_once_with(123)
         self.assertEqual(
             recommend.call_args.args,
-            (
-                42,
-                [{"code": 33}],
-            ),
+            (123, context["violations"]),
         )
         self.assertEqual(
-            recommend.call_args.kwargs["followup_context"],
-            [
-                {
-                    "finding": "Check cold holding.",
-                    "corrective_action": "Restore safe cold holding.",
-                    "status": "Partially Completed",
-                    "observations": "Unit remained warm.",
-                }
-            ],
+            recommend.call_args.kwargs["history_context"],
+            context["history_context"],
         )
         self.assertEqual(
             response.json(),
@@ -102,6 +142,68 @@ class VisitReviewTests(unittest.TestCase):
                 }
             ],
         )
+
+    def test_establishment_suggestions_use_same_history_context(self) -> None:
+        context = {
+            "establishment_key": 123,
+            "inspection_id": 42,
+            "violations": [{"inspection_id": 42, "code": 33}],
+            "history_context": [
+                {"record_type": "gold_inspection", "inspection_id": 42}
+            ],
+            "has_case_checklist_context": False,
+        }
+        with (
+            patch(
+                "app.read_establishment_checklist_context",
+                return_value=context,
+            ),
+            patch(
+                "app.recommend_corrective_actions",
+                return_value=[
+                    {
+                        "finding": "Check whether cold storage is safe.",
+                        "corrective_action": "If confirmed, restore safe holding.",
+                    }
+                ],
+            ) as recommend,
+            patch("app.ai_resource_session"),
+        ):
+            response = self.client.get(
+                "/api/establishments/123/checklist-suggestions"
+            )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(recommend.call_args.args, (123, context["violations"]))
+        self.assertEqual(
+            recommend.call_args.kwargs["history_context"],
+            context["history_context"],
+        )
+
+    def test_empty_establishment_history_returns_no_suggestions_without_ai(self) -> None:
+        context = {
+            "establishment_key": 123,
+            "inspection_id": 42,
+            "violations": [],
+            "history_context": [{"record_type": "gold_inspection"}],
+            "has_case_checklist_context": False,
+        }
+        with (
+            patch(
+                "app.read_establishment_checklist_context",
+                return_value=context,
+            ),
+            patch("app.recommend_corrective_actions") as recommend,
+            patch("app.ai_resource_session") as ai_session,
+        ):
+            response = self.client.get(
+                "/api/establishments/123/checklist-suggestions"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+        recommend.assert_not_called()
+        ai_session.assert_not_called()
 
     def test_submit_rejects_unapproved_ai_recommendations(self) -> None:
         checklist = [

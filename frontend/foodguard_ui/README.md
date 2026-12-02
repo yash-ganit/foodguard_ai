@@ -28,17 +28,21 @@ npm run dev
 
 The inspection follow-ups view reads case and summary data from FastAPI. Cases
 come from Lakebase and are linked to individual inspections in Databricks Gold.
-The Historic establishments view searches the Gold layer and displays each
-establishment's inspection history. Create a case from an inspection with no
-existing case and set its due date; inspector assignment is optional. Use
-Assign in the inspection follow-ups table to assign or change the inspector and
-due date.
+The Establishment history view searches the Gold layer and displays each
+establishment's inspection history. It offers one create-case action per
+establishment, linked to the most recent inspection without a case. Checklist
+suggestions use all Gold inspections and available FoodGuard case, checklist,
+and visit history for that establishment. Inspector assignment is optional.
+Use Assign in the inspection follow-ups table to assign or change the inspector
+and due date.
 Use Summarize on an inspection to request a historical violation summary from
 FastAPI and the optional local Qwen3 model container.
 Open Visits on a case to start a scheduled or surprise follow-up. Checklist
-recommendations use the local Qwen3 model and linked historic citations. They
-are grounded with the indexed Chicago and FDA food-safety PDFs. They are
-advisory; edit or remove recommendations and add checklist items as needed.
+recommendations in both views use the same establishment-wide historic
+inspection and case-management context, local Qwen3 model, and indexed Chicago
+and FDA food-safety PDFs. They are advisory; edit or remove recommendations
+and add checklist items as needed. If no suggestions are returned, the dialog
+explains this and allows checklist items to be added manually.
 Checklists have a 50-item PoC soft limit. Mark AI recommendations as
 inspector-reviewed before submission. Every submitted checklist item requires
 an inspector observation. Submitted visit records are read-only.

@@ -9,10 +9,13 @@ corrective-action cases, inspector visits, and supervisor-reviewed closure.
 1. A supervisor searches an establishment and reviews its historic inspections
    from Databricks Gold. A failed historic inspection is not automatically
    treated as an unresolved current violation.
-2. The supervisor creates a case linked to one Gold inspection. FastAPI can
-   summarize violations and suggest checklist actions using the local Qwen3
-   model and the indexed Chicago and FDA food-safety documents. The supervisor
-   reviews the checklist before saving it. Inspector assignment is optional.
+2. The supervisor creates a case from the establishment history. The case is
+   linked to the most recent Gold inspection without an existing case, while
+   checklist suggestions use all Gold inspections and available Lakebase case,
+   checklist, and visit history for the establishment. FastAPI can summarize
+   violations and suggest actions using the local Qwen3 model and indexed
+   Chicago and FDA food-safety documents. The supervisor reviews the checklist
+   before saving it. Inspector assignment is optional.
 3. An inspector can be assigned later. A supervisor schedules a visit, which
    receives a snapshot of the approved case checklist.
 4. The inspector records a result and observation for each checklist item,
@@ -51,7 +54,7 @@ by FastAPI. The outbox publisher is still required: case and visit operations
 commit their events to Lakebase before Kafka delivery, so events remain pending
 if Kafka is unavailable.
 
-## Run the full local PoC
+## Start and stop the full project
 
 Configure Databricks CLI authentication and copy
 `backend/foodguard_apis/.env.example` to
@@ -60,21 +63,24 @@ Configure Databricks CLI authentication and copy
 knowledge-index details.
 
 ```bash
-docker compose -f compose.yaml -f compose.full.yaml \
-  --profile full up -d --build --wait --wait-timeout 600
+docker compose -f compose.yaml -f compose.full.yaml --profile full up -d --build --wait --wait-timeout 600 --remove-orphans
 ```
 
 The UI is at `http://localhost:5173` and the API is at
 `http://localhost:8000`. The first Qwen3 start downloads its model; checklist
 recommendations also require the food-safety knowledge index in Lakebase.
 During AI inference, the resource coordinator pauses Kafka services and
-restarts them afterward; pending outbox events stay in Lakebase.
+restarts them afterward; pending outbox events stay in Lakebase. Run the start
+command from the repository root.
 
-To stop the PoC without deleting the model volume:
+Stop the project and remove its containers and network:
 
 ```bash
-docker compose -f compose.yaml -f compose.full.yaml --profile full down
+docker compose -f compose.yaml -f compose.full.yaml --profile full down --remove-orphans
 ```
+
+This frees the project containers while preserving named volumes, including
+the downloaded Qwen3 model. Run this command from the repository root.
 
 ## Further reading
 

@@ -37,42 +37,76 @@ async function sendJson(path, method, data) {
   return result;
 }
 
-function CaseForm({ mode, inspection, existingCase, onClose, onSaved }) {
+function emptyEstablishmentSuggestionMessage(establishment) {
+  return `No checklist suggestions were returned from ${establishment.inspection_count} historic inspections or prior case records. Add checklist items manually.`;
+}
+
+function CaseForm({
+  mode,
+  inspection,
+  establishment,
+  existingCase,
+  onClose,
+  onSaved,
+}) {
   const creating = mode === "create";
+  const suggestionsPath =
+    creating && establishment
+      ? `/establishments/${encodeURIComponent(establishment.establishment_key)}/checklist-suggestions`
+      : null;
   const [inspector, setInspector] = useState(existingCase?.inspector || "");
   const [dueDate, setDueDate] = useState(existingCase?.due_date || "");
   const [checklist, setChecklist] = useState([]);
   const [saving, setSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState("");
+  const [suggestionMessage, setSuggestionMessage] = useState("");
 
   useEffect(() => {
-    if (!creating) return undefined;
+    if (!suggestionsPath) return undefined;
     let active = true;
     setSuggesting(true);
     setError("");
-    getJson(`/inspections/${inspection.inspection_id}/checklist-suggestions`)
-      .then((result) => active && setChecklist(result))
-      .catch((requestError) => active && setError(requestError.message))
+    setSuggestionMessage("");
+    getJson(suggestionsPath)
+      .then((result) => {
+        if (!active) return;
+        if (result.length) {
+          setChecklist(result);
+        } else {
+          setSuggestionMessage(
+            emptyEstablishmentSuggestionMessage(establishment),
+          );
+        }
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        setError(requestError.message);
+      })
       .finally(() => active && setSuggesting(false));
     return () => {
       active = false;
     };
-  }, [creating, inspection?.inspection_id]);
+  }, [suggestionsPath, establishment?.inspection_count]);
 
   async function generateSuggestions() {
     setSuggesting(true);
     setError("");
+    setSuggestionMessage("");
     try {
-      const suggestions = await getJson(
-        `/inspections/${inspection.inspection_id}/checklist-suggestions`,
-      );
+      const suggestions = await getJson(suggestionsPath);
       if (suggestions.length > MAX_CHECKLIST_ITEMS) {
         throw new Error(
           `The generated checklist exceeds the ${MAX_CHECKLIST_ITEMS}-item limit.`,
         );
       }
-      setChecklist(suggestions);
+      if (suggestions.length) {
+        setChecklist(suggestions);
+      } else {
+        setSuggestionMessage(
+          emptyEstablishmentSuggestionMessage(establishment),
+        );
+      }
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -124,11 +158,11 @@ function CaseForm({ mode, inspection, existingCase, onClose, onSaved }) {
         aria-labelledby="case-form-heading"
       >
         <h2 id="case-form-heading">
-          {creating ? "Create inspection case" : "Assign inspection case"}
+          {creating ? "Create establishment case" : "Assign inspection case"}
         </h2>
         <p>
           {creating
-            ? `${inspection.name} · Inspection ${inspection.inspection_id}. Review a checklist before scheduling a visit.`
+            ? `${establishment.name} · ${establishment.inspection_count} historic inspections. This case will link to inspection ${inspection.inspection_id}.`
             : `Case ${existingCase.id}`}
         </p>
         <form className="case-form" onSubmit={submit}>
@@ -154,9 +188,10 @@ function CaseForm({ mode, inspection, existingCase, onClose, onSaved }) {
           </label>
           {creating && (
             <section aria-label="Case checklist">
-              <h3>Initial checklist</h3>
+              <h3>Establishment checklist</h3>
               <p className="history-note">
-                AI suggestions are advisory. Edit, remove, or add items, then
+                Suggestions use all Gold inspection history and prior
+                FoodGuard case records. Review, edit, or add items, then
                 approve each suggestion before creating the case.
               </p>
               <button
@@ -169,9 +204,15 @@ function CaseForm({ mode, inspection, existingCase, onClose, onSaved }) {
                   ? "Generating suggestions…"
                   : "Generate AI suggestions"}
               </button>
+              {suggestionMessage && (
+                <p className="history-message" role="status">
+                  {suggestionMessage}
+                </p>
+              )}
               <ChecklistEditor
                 checklist={checklist}
                 setChecklist={setChecklist}
+                emptyMessage={suggestionMessage ? "" : undefined}
               />
               {hasUnapprovedSuggestions && (
                 <p className="history-message review-required" role="status">
@@ -231,6 +272,7 @@ function ChecklistEditor({
   readOnly = false,
   showOutcome = false,
   verificationInspector = "",
+  emptyMessage = "Generate recommendations or add a checklist item to continue.",
 }) {
   function updateItem(index, field, value) {
     setChecklist((current) =>
@@ -380,9 +422,9 @@ function ChecklistEditor({
           Add checklist item
         </button>
       )}
-      {checklist.length === 0 && (
-        <p className="history-message">
-          Generate recommendations or add a checklist item to continue.
+      {checklist.length === 0 && emptyMessage && (
+        <p className="history-message" role="status">
+          {emptyMessage}
         </p>
       )}
     </div>
@@ -395,6 +437,7 @@ function CaseChecklistEditor({ caseItem, onClose, onSaved }) {
   const [suggesting, setSuggesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [suggestionMessage, setSuggestionMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -410,6 +453,7 @@ function CaseChecklistEditor({ caseItem, onClose, onSaved }) {
   async function generateFollowupSuggestions() {
     setSuggesting(true);
     setError("");
+    setSuggestionMessage("");
     try {
       const suggestions = await getJson(
         `/cases/${encodeURIComponent(caseItem.id)}/checklist-suggestions`,
@@ -419,7 +463,13 @@ function CaseChecklistEditor({ caseItem, onClose, onSaved }) {
           `The generated checklist exceeds the ${MAX_CHECKLIST_ITEMS}-item limit.`,
         );
       }
-      setChecklist(suggestions);
+      if (suggestions.length) {
+        setChecklist(suggestions);
+      } else {
+        setSuggestionMessage(
+          "No follow-up suggestions were returned. Your existing checklist is unchanged; add items manually or try again.",
+        );
+      }
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -492,9 +542,15 @@ function CaseChecklistEditor({ caseItem, onClose, onSaved }) {
                 ? "Generating suggestions…"
                 : "Generate follow-up suggestions"}
             </button>
+            {suggestionMessage && (
+              <p className="history-message" role="status">
+                {suggestionMessage}
+              </p>
+            )}
             <ChecklistEditor
               checklist={checklist}
               setChecklist={setChecklist}
+              emptyMessage={suggestionMessage ? "" : undefined}
             />
             {hasUnapprovedSuggestions && (
               <p className="history-message review-required" role="status">
@@ -1079,7 +1135,7 @@ function HistoricEstablishments({ onCaseChanged }) {
     <section className="case-section" aria-labelledby="history-heading">
       <div className="section-header">
         <div>
-          <h2 id="history-heading">Historic establishments</h2>
+          <h2 id="history-heading">Establishment history</h2>
           <p>
             Search Gold-layer inspection history by name, address, license, or
             establishment ID.
@@ -1097,8 +1153,8 @@ function HistoricEstablishments({ onCaseChanged }) {
       </div>
 
       <p className="history-note">
-        Historical Gold inspections predate FoodGuard cases. New cases will be
-        linked to individual inspections.
+        Each case links to one Gold inspection. The establishment-level action
+        uses the most recent inspection without a linked case.
       </p>
 
       {error && (
@@ -1125,6 +1181,9 @@ function HistoricEstablishments({ onCaseChanged }) {
             {establishments.map((establishment) => {
               const isExpanded =
                 expandedKey === establishment.establishment_key;
+              const availableInspection = isExpanded
+                ? history.find((inspection) => !inspection.case_id)
+                : null;
 
               return (
                 <Fragment key={establishment.establishment_key}>
@@ -1166,6 +1225,33 @@ function HistoricEstablishments({ onCaseChanged }) {
                   {isExpanded && (
                     <tr className="history-row">
                       <td colSpan="7">
+                        {history.length > 0 && (
+                          <div className="history-case-action">
+                            {availableInspection ? (
+                              <button
+                                className="history-toggle"
+                                type="button"
+                                onClick={() =>
+                                  setCaseForm({
+                                    inspection: availableInspection,
+                                    establishment,
+                                  })
+                                }
+                              >
+                                Create case
+                              </button>
+                            ) : (
+                              <p className="history-message">
+                                Every historic inspection already has a linked
+                                case.
+                              </p>
+                            )}
+                            <p className="history-note">
+                              Checklist suggestions use all Gold inspections
+                              and prior FoodGuard case records.
+                            </p>
+                          </div>
+                        )}
                         {historyLoading && (
                           <p className="history-message">
                             Loading inspection history…
@@ -1194,7 +1280,7 @@ function HistoricEstablishments({ onCaseChanged }) {
                                   <th scope="col">Result</th>
                                   <th scope="col">Violations</th>
                                   <th scope="col">AI summary</th>
-                                  <th scope="col">Case / action</th>
+                                  <th scope="col">Case</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1251,18 +1337,7 @@ function HistoricEstablishments({ onCaseChanged }) {
                                             </span>
                                           </>
                                         ) : (
-                                          <button
-                                            className="history-toggle"
-                                            type="button"
-                                            onClick={() =>
-                                              setCaseForm({
-                                                ...inspection,
-                                                name: establishment.name,
-                                              })
-                                            }
-                                          >
-                                            Create case
-                                          </button>
+                                          "—"
                                         )}
                                       </td>
                                     </tr>
@@ -1347,7 +1422,8 @@ function HistoricEstablishments({ onCaseChanged }) {
       {caseForm && (
         <CaseForm
           mode="create"
-          inspection={caseForm}
+          inspection={caseForm.inspection}
+          establishment={caseForm.establishment}
           onClose={() => setCaseForm(null)}
           onSaved={(createdCase) => {
             setHistory((current) =>
@@ -1444,7 +1520,7 @@ function App() {
           aria-current={view === "history" ? "page" : undefined}
           onClick={() => setView("history")}
         >
-          Historic establishments
+          Establishment history
         </button>
       </nav>
 

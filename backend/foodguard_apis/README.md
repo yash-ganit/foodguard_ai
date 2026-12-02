@@ -17,15 +17,22 @@ case. The UI can request `POST /api/inspections/{inspection_id}/violation-summar
 to summarize that inspection's cited violations with the local Qwen3 model.
 Summaries are advisory and do not change the historical inspection or case.
 
-`GET /api/inspections/{inspection_id}/checklist-suggestions` generates
-advisory suggestions for a new case from the linked inspection citations.
-`POST /api/cases` creates a case and saves its reviewed checklist together.
-Send an `inspection_id`, `due_date`, and one to 50 checklist items; `inspector`
-is optional. Every AI-suggested item must be reviewed and approved before case
-creation. The API generates the case ID in state `OPEN`; assigning an inspector
-emits a separate assignment event and the workflow consumer advances it to
-`ASSIGNED`.
-An inspection can have only one case.
+`GET /api/establishments/{establishment_key}/checklist-suggestions` generates
+advisory suggestions using all Gold inspection citations and available Lakebase
+case, checklist, and visit history for that establishment. Both new-case
+creation and `GET /api/cases/{case_id}/checklist-suggestions` use this same
+establishment-level context. Previous generated and approved checklists are
+included to help avoid duplicate work.
+
+The UI offers one create-case action per establishment. It links the case to
+the most recent Gold inspection that does not already have a linked case, while
+using the full establishment history to prepare the checklist. `POST /api/cases`
+saves the reviewed checklist with the case; send an `inspection_id`, `due_date`,
+and one to 50 checklist items. `inspector` is optional. Every
+AI-suggested item must be reviewed and approved before case creation. The API
+generates the case ID in state `OPEN`; assigning an inspector emits a separate
+assignment event and the workflow consumer advances it to `ASSIGNED`. An
+inspection can have only one case.
 
 `PATCH /api/cases/{case_id}/assignment` updates the inspector and due date for
 an existing case. Both endpoints use the existing Lakebase
@@ -36,10 +43,9 @@ assignee and assigned later.
 `GET /api/cases/{case_id}/checklist` loads the case's current plan, and
 `PUT /api/cases/{case_id}/checklist` saves edits. Use
 `GET /api/cases/{case_id}/checklist-suggestions` to generate fresh suggestions
-for a follow-up plan. Suggestions use Qwen3 0.6B, the linked Gold citations,
-and any outstanding items from the latest submitted visit. They are advisory
-and grounded against retrieved pages from the Chicago and FDA food-safety PDFs.
-Review and approve included AI suggestions before saving the plan.
+for a follow-up plan. Suggestions use Qwen3 0.6B and are grounded against
+retrieved pages from the Chicago and FDA food-safety PDFs. They are advisory;
+review and approve included AI suggestions before saving the plan.
 
 `POST /api/cases/{case_id}/visits` schedules a scheduled or surprise visit and
 copies the approved case checklist into a visit-specific snapshot. A case must
@@ -73,9 +79,9 @@ because authentication is not part of this PoC.
 
 The case states are `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `AWAITING_FOLLOWUP`,
 `UNDER_REVIEW`, and `CLOSED`. Kafka input events are validated against Lakebase
-and routed to `foodguard.case.open`, `foodguard.case.assigned`,
-`foodguard.case.in_progress`, `foodguard.case.awaiting_followup`,
-`foodguard.case.under_review`, or `foodguard.case.closed`; stale or mismatched
+and routed to `foodguard.state.open`, `foodguard.state.assigned`,
+`foodguard.state.in_progress`, `foodguard.state.awaiting_followup`,
+`foodguard.state.under_review`, or `foodguard.state.closed`; stale or mismatched
 events go to `foodguard.workflow.rejected`. Workflow decisions and routed
 output events use the transactional outbox.
 Checklists have a one-to-50 item limit; FastAPI enforces review of AI

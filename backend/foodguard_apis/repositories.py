@@ -194,6 +194,17 @@ def initialize_lakebase() -> None:
             ON {OUTBOX_TABLE} (outbox_sequence)
             """
         )
+        for state, topic in STATE_TOPICS.items():
+            previous_topic = f"foodguard.case.{state.lower()}"
+            connection.run(
+                f"""
+                UPDATE {OUTBOX_TABLE}
+                SET topic = :topic
+                WHERE topic = :previous_topic AND published_at IS NULL
+                """,
+                topic=topic,
+                previous_topic=previous_topic,
+            )
         connection.run(CREATE_PENDING_OUTBOX_INDEX)
         connection.run(CREATE_CONSUMER_EVENTS_TABLE)
     finally:
@@ -405,7 +416,7 @@ def update_case_checklist(
         connection.close()
 
 
-def read_case_followup_context(case_id: str) -> dict[str, Any] | None:
+def read_open_case_establishment_key(case_id: str) -> int | None:
     connection = connect_lakebase()
     try:
         rows = connection.run(
@@ -416,44 +427,27 @@ def read_case_followup_context(case_id: str) -> dict[str, Any] | None:
             """,
             case_id=case_id,
         )
-        if not rows:
-            return None
-
-        latest_visit = connection.run(
-            f"""
-            SELECT visit_id
-            FROM {VISIT_TABLE}
-            WHERE case_id = :case_id AND status = 'Submitted'
-            ORDER BY submitted_at DESC
-            LIMIT 1
-            """,
-            case_id=case_id,
-        )
-        outstanding = []
-        if latest_visit:
-            outstanding = [
-                {
-                    "finding": row[0],
-                    "corrective_action": row[1],
-                    "status": row[2],
-                    "observations": row[3],
-                }
-                for row in connection.run(
-                    f"""
-                    SELECT finding, corrective_action, status, observations
-                    FROM {CHECKLIST_TABLE}
-                    WHERE visit_id = :visit_id AND status <> 'Completed'
-                    ORDER BY position
-                    """,
-                    visit_id=latest_visit[0][0],
-                )
-            ]
-        return {
-            "inspection_id": int(rows[0][0]),
-            "outstanding_items": outstanding,
-        }
     finally:
         connection.close()
+
+    if not rows:
+        return None
+
+    gold_connection = connect_gold()
+    try:
+        with gold_connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT establishment_key
+                FROM {INSPECTION_TABLE}
+                WHERE inspection_id = ?
+                """,
+                [int(rows[0][0])],
+            )
+            result = cursor.fetchone()
+    finally:
+        gold_connection.close()
+    return int(result[0]) if result else None
 
 
 def read_case_supervisor_review(case_id: str) -> dict[str, Any] | None:
@@ -1587,6 +1581,204 @@ def read_establishment_inspections(establishment_key: int) -> list[dict[str, Any
             }
         )
     return inspections
+
+
+def read_establishment_checklist_context(
+    establishment_key: int,
+) -> dict[str, Any] | None:
+    gold_connection = connect_gold()
+    try:
+        with gold_connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                SELECT
+                    inspection.inspection_id,
+                    inspection.date_key,
+                    inspection.inspection_type,
+                    inspection.risk_level,
+                    inspection.risk_label,
+                    inspection.result,
+                    inspection.violation_count,
+                    inspection.critical_count,
+                    violation.violation_code,
+                    dimension.violation_description,
+                    violation.violation_comments,
+                    CASE
+                        WHEN LOWER(COALESCE(violation.violation_comments, ''))
+                            LIKE '%priority foundation%' THEN 'serious'
+                        WHEN LOWER(COALESCE(violation.violation_comments, ''))
+                            LIKE '%priority%' THEN 'critical'
+                        ELSE 'minor'
+                    END AS violation_tier,
+                    violation.is_repeat_violation
+                FROM {INSPECTION_TABLE} AS inspection
+                LEFT JOIN {INSPECTION_VIOLATION_TABLE} AS violation
+                    ON violation.inspection_id = inspection.inspection_id
+                LEFT JOIN {VIOLATION_TABLE} AS dimension
+                    ON dimension.violation_code = violation.violation_code
+                WHERE inspection.establishment_key = ?
+                ORDER BY inspection.date_key DESC, inspection.inspection_id DESC,
+                    violation.violation_seq
+                """,
+                [establishment_key],
+            )
+            rows = cursor.fetchall()
+    finally:
+        gold_connection.close()
+
+    if not rows:
+        return None
+
+    inspections: dict[int, dict[str, Any]] = {}
+    violations = []
+    history_context = []
+    for row in rows:
+        inspection_id = int(row[0])
+        if inspection_id not in inspections:
+            inspection = {
+                "inspection_id": inspection_id,
+                "date": _format_date_key(row[1]),
+                "inspection_type": row[2],
+                "risk": _format_risk(row[4], row[3]),
+                "result": row[5],
+                "violation_count": row[6] or 0,
+                "critical_count": row[7] or 0,
+            }
+            inspections[inspection_id] = inspection
+            history_context.append(
+                {"record_type": "gold_inspection", **inspection}
+            )
+
+        if row[8] is None:
+            continue
+        violation = {
+            "inspection_id": inspection_id,
+            "date": _format_date_key(row[1]),
+            "inspection_type": row[2],
+            "result": row[5],
+            "code": int(row[8]),
+            "description": row[9] or "",
+            "comments": row[10] or "",
+            "tier": row[11],
+            "repeat": bool(row[12]),
+        }
+        violations.append(violation)
+        history_context.append({"record_type": "gold_violation", **violation})
+
+    inspection_ids = list(inspections)
+    inspection_parameters = {
+        f"inspection_id_{index}": inspection_id
+        for index, inspection_id in enumerate(inspection_ids)
+    }
+    inspection_placeholders = ", ".join(
+        f":{name}" for name in inspection_parameters
+    )
+    lakebase_connection = connect_lakebase()
+    try:
+        case_rows = lakebase_connection.run(
+            f"""
+            SELECT case_id, inspection_id, status, inspector, due_date
+            FROM {CASE_TABLE}
+            WHERE inspection_id IN ({inspection_placeholders})
+            """,
+            **inspection_parameters,
+        )
+        case_ids = [row[0] for row in case_rows]
+        history_context.extend(
+            {
+                "record_type": "case",
+                "case_id": row[0],
+                "inspection_id": int(row[1]),
+                "status": row[2],
+                "inspector": row[3],
+                "due_date": row[4].isoformat(),
+            }
+            for row in case_rows
+        )
+
+        has_case_checklist_context = False
+        if case_ids:
+            case_parameters = {
+                f"case_id_{index}": case_id
+                for index, case_id in enumerate(case_ids)
+            }
+            case_placeholders = ", ".join(
+                f":{name}" for name in case_parameters
+            )
+            case_checklists = lakebase_connection.run(
+                f"""
+                SELECT case_id, position, finding, corrective_action,
+                    suggested_by_ai, inspector_verified
+                FROM {CASE_CHECKLIST_TABLE}
+                WHERE case_id IN ({case_placeholders})
+                ORDER BY case_id, position
+                """,
+                **case_parameters,
+            )
+            history_context.extend(
+                {
+                    "record_type": "case_checklist",
+                    "case_id": row[0],
+                    "position": row[1],
+                    "finding": row[2],
+                    "corrective_action": row[3],
+                    "suggested_by_ai": row[4],
+                    "inspector_verified": row[5],
+                }
+                for row in case_checklists
+            )
+            visit_rows = lakebase_connection.run(
+                f"""
+                SELECT visit.visit_id, visit.case_id, visit.visit_type,
+                    visit.visit_date, visit.status, visit.observations,
+                    visit.submitted_at, item.position, item.finding,
+                    item.corrective_action, item.status, item.observations,
+                    item.verified_by, item.verified_at
+                FROM {VISIT_TABLE} AS visit
+                LEFT JOIN {CHECKLIST_TABLE} AS item
+                    ON item.visit_id = visit.visit_id
+                WHERE visit.case_id IN ({case_placeholders})
+                ORDER BY visit.case_id, visit.visit_date, visit.created_at,
+                    item.position
+                """,
+                **case_parameters,
+            )
+            history_context.extend(
+                {
+                    "record_type": (
+                        "visit_checklist_item"
+                        if row[7] is not None
+                        else "visit"
+                    ),
+                    "visit_id": row[0],
+                    "case_id": row[1],
+                    "visit_type": row[2],
+                    "visit_date": row[3].isoformat(),
+                    "visit_status": row[4],
+                    "visit_observations": row[5],
+                    "submitted_at": row[6].isoformat() if row[6] else None,
+                    "position": row[7],
+                    "finding": row[8],
+                    "corrective_action": row[9],
+                    "result": row[10],
+                    "observations": row[11],
+                    "verified_by": row[12],
+                    "verified_at": row[13].isoformat() if row[13] else None,
+                }
+                for row in visit_rows
+            )
+            has_case_checklist_context = bool(case_checklists) or any(
+                row[7] is not None for row in visit_rows
+            )
+    finally:
+        lakebase_connection.close()
+
+    return {
+        "establishment_key": establishment_key,
+        "violations": violations,
+        "history_context": history_context,
+        "has_case_checklist_context": has_case_checklist_context,
+    }
 
 
 def read_inspection_violations(
