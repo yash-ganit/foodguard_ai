@@ -208,6 +208,14 @@ class EventFlowTests(unittest.TestCase):
         self.assertEqual(json.loads(delivered.messages[0][2])["event_id"], "stable-event-id")
         self.assertEqual(pending, [])
 
+    def test_outbox_reads_events_in_insertion_order(self):
+        connection = FakeLakebase()
+        with patch.object(repositories, "connect_lakebase", return_value=connection):
+            self.assertEqual(repositories.read_pending_outbox(), [])
+
+        query = connection.calls[0][0]
+        self.assertIn("ORDER BY outbox_sequence", query)
+
     def test_failed_offset_commit_replays_idempotently(self):
         seen = set()
 
