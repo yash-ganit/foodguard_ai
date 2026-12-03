@@ -1023,3 +1023,71 @@ footer {
   padding-left: 0.75rem;
   border-left: 3px solid #1f6feb;
 }
+
+.analytics-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 0 20px 16px;
+}
+
+.analytics-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--muted, #666);
+}
+
+.analytics-filters input[type="date"] {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.analytics-filters select {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+  padding: 20px;
+}
+
+.analytics-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  padding: 16px 20px 20px;
+}
+
+.analytics-card-wide {
+  grid-column: 1 / -1;
+}
+
+.analytics-card h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.analytics-stats {
+  display: flex;
+  gap: 24px;
+  margin: 12px 0 0;
+}
+
+.analytics-stats dt {
+  font-size: 0.75rem;
+  color: var(--muted, #666);
+}
+
+.analytics-stats dd {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}

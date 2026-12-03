@@ -185,3 +185,49 @@ class SummaryJobStatus(BaseModel):
     job_id: str
     status: str
     result: dict | None = None
+
+
+class CaseStatusCount(BaseModel):
+    status: str
+    count: int
+
+
+class CaseTiming(BaseModel):
+    overdue_count: int
+    avg_days_to_close: float | None
+
+
+class ViolationBreakdownItem(BaseModel):
+    code: int
+    description: str
+    tier: str
+    citation_count: int
+    repeat_count: int
+
+
+class ViolationTierTotal(BaseModel):
+    tier: str
+    count: int
+
+
+class TopEstablishment(BaseModel):
+    establishment_key: str
+    name: str
+    facility_type: str | None
+    violation_count: int
+
+
+class FacilityTypeBreakdown(BaseModel):
+    facility_type: str
+    establishment_count: int
+    fail_count: int
+    inspection_count: int
+
+
+class AnalyticsData(BaseModel):
+    case_status_breakdown: list[CaseStatusCount]
+    case_timing: CaseTiming
+    top_violations: list[ViolationBreakdownItem]
+    violation_tier_totals: list[ViolationTierTotal]
+    top_establishments: list[TopEstablishment]
+    facility_type_breakdown: list[FacilityTypeBreakdown]

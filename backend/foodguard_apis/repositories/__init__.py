@@ -4,6 +4,7 @@ The public names re-exported here keep ``from repositories import X`` working
 for the app, the Kafka producer/consumer, and the tests.
 """
 
+from .analytics import load_analytics
 from .cases import (
     create_inspection_case,
     list_known_people,
@@ -101,4 +102,5 @@ __all__ = [
     "search_gold_establishments",
     "verify_gold_tables",
     "load_dashboard",
+    "load_analytics",
 ]

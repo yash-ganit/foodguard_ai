@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from logging_config import configure_logging
 from repositories import initialize_lakebase, verify_gold_tables
-from routers import ai_jobs, auth, cases, dashboard, establishments, visits
+from routers import ai_jobs, analytics, auth, cases, dashboard, establishments, visits
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
@@ -60,6 +60,7 @@ app.include_router(establishments.router)
 app.include_router(cases.router)
 app.include_router(visits.router)
 app.include_router(ai_jobs.router)
+app.include_router(analytics.router)
 
 
 @app.middleware("http")

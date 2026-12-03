@@ -5,6 +5,7 @@ import { useOptimisticCaseStatus } from "./hooks/useOptimisticCaseStatus.js";
 import LoginPage from "./components/LoginPage.jsx";
 import CasesView from "./components/CasesView.jsx";
 import EstablishmentSearch from "./components/EstablishmentSearch.jsx";
+import AnalyticsView from "./components/AnalyticsView.jsx";
 import CaseForm from "./components/CaseForm.jsx";
 import CaseChecklistEditor from "./components/CaseChecklistEditor.jsx";
 import CaseSupervisorReview from "./components/CaseSupervisorReview.jsx";
@@ -107,6 +108,14 @@ function MainApp({ logout }) {
         >
           Establishments
         </button>
+        <button
+          className={view === "analytics" ? "selected" : ""}
+          type="button"
+          aria-current={view === "analytics" ? "page" : undefined}
+          onClick={() => setView("analytics")}
+        >
+          Analytics
+        </button>
       </nav>
 
       {reviewNotice && (
@@ -136,6 +145,8 @@ function MainApp({ logout }) {
       {view === "establishments" && (
         <EstablishmentSearch onCaseChanged={refetch} />
       )}
+
+      {view === "analytics" && <AnalyticsView />}
 
       {assignmentCase && (
         <CaseForm
