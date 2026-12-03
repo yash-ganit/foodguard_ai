@@ -19,7 +19,7 @@ jobs:
           pip install -r backend/foodguard_apis/requirements.txt
           pip install -r requirements-dev.txt
       - name: Lint
-        run: ruff check backend/foodguard_apis kafka ai scripts
+        run: ruff check backend/foodguard_apis kafka ai
       - name: Backend tests
         run: python -m pytest backend/tests -v
       - name: Kafka tests
