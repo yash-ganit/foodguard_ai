@@ -15,6 +15,7 @@ services:
       - ${HOME}/.databrickscfg:/root/.databrickscfg:ro
       - ${HOME}/.databricks/token-cache.json:/run/host-databricks/token-cache.json:ro
       - ${DATABRICKS_CLI_PATH:-/usr/local/bin/databricks}:/usr/local/bin/databricks:ro
+      - huggingface_cache:/root/.cache/huggingface
     tmpfs:
       - /root/.databricks:rw,size=64m
     environment:
@@ -197,47 +198,12 @@ services:
       timeout: 10s
       retries: 60
       start_period: 10s
-    mem_limit: 4g
+    mem_limit: 2g
     cpus: 6
-    restart: unless-stopped
-
-  resource_coordinator:
-    image: foodguard_ai/resource_coordinator:local
-    container_name: foodguard_ai_resource_coordinator
-    build:
-      context: .
-      dockerfile: backend/foodguard_apis/Dockerfile.coordinator
-    profiles: ["full"]
-    environment:
-      APP_ENV: ${APP_ENV:-development}
-      LOG_LEVEL: ${LOG_LEVEL:-}
-      COMPOSE_PROJECT_NAME: foodguard_ai
-      DOCKER_HOST: unix:///var/run/docker.sock
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      api:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-      kafka_init:
-        condition: service_completed_successfully
-      qwen3:
-        condition: service_healthy
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"
-      interval: 5s
-      timeout: 5s
-      retries: 12
-      start_period: 10s
-    mem_limit: 128m
-    cpus: 0.25
     restart: unless-stopped
 
 volumes:
   qwen3_models:
     name: ai_qwen3_models
+  huggingface_cache:
+    name: ai_huggingface_cache

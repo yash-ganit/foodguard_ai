@@ -17,11 +17,12 @@ dotenv_stub = types.ModuleType("dotenv")
 dotenv_stub.load_dotenv = lambda *_args, **_kwargs: None
 sys.modules.setdefault("dotenv", dotenv_stub)
 
-from kafka.consumers._shared import process_event, process_message
+import repositories
+
 from kafka.config import REJECTED_TOPIC, STATE_TOPICS, TOPICS
+from kafka.consumers._shared import process_event, process_message
 from kafka.create_topics import main as create_topics
 from kafka.producers.event_publisher import publish_pending
-import repositories
 
 
 class FakeProducer:
@@ -184,7 +185,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_initialization_migrates_pending_state_topic_names(self):
         connection = FakeLakebase()
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.initialize_lakebase()
 
         migrations = {
@@ -257,7 +258,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_outbox_reads_events_in_insertion_order(self):
         connection = FakeLakebase()
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             self.assertEqual(repositories.read_pending_outbox(), [])
 
         query = connection.calls[0][0]
@@ -348,9 +349,7 @@ class EventFlowTests(unittest.TestCase):
         for event_value, case_status, expected_topic in test_cases:
             with self.subTest(event_type=event_value["event_type"]):
                 connection = FakeLakebase(case_status=case_status)
-                with patch.object(
-                    repositories,
-                    "connect_lakebase",
+                with patch("repositories.connection.connect_lakebase",
                     return_value=connection,
                 ):
                     repositories.process_workflow_event(event_value)
@@ -379,7 +378,7 @@ class EventFlowTests(unittest.TestCase):
                 "inspector_verified": False,
             }
         ]
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             case = repositories.create_inspection_case(
                 42, "Inspector A", date(2026, 12, 15), checklist
             )
@@ -416,7 +415,7 @@ class EventFlowTests(unittest.TestCase):
                 "inspector_verified": False,
             }
         ]
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             with self.assertRaisesRegex(RuntimeError, "outbox insert failed"):
                 repositories.create_inspection_case(
                     42, None, date(2026, 12, 15), checklist
@@ -425,7 +424,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_scheduled_visit_copies_the_case_checklist(self):
         connection = FakeLakebase()
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             visit = repositories.create_inspection_visit(
                 "FG-CASE",
                 "Scheduled",
@@ -444,7 +443,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_assignment_event_contains_updated_assignee(self):
         connection = FakeLakebase()
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.update_case_assignment(
                 "FG-CASE", "Inspector B", date(2026, 12, 16)
             )
@@ -460,7 +459,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_submission_emits_one_consolidated_visit_event(self):
         connection = FakeLakebase(submitted=True)
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.save_inspection_visit(
                 "FV-VISIT",
                 "Observed",
@@ -502,7 +501,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_visit_submission_does_not_change_case_state_before_workflow_validation(self):
         connection = FakeLakebase(submitted=True)
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.save_inspection_visit(
                 "FV-VISIT",
                 "Still needs work",
@@ -531,7 +530,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_supervisor_review_is_audited_and_emits_an_input_event(self):
         connection = FakeLakebase(case_status="UNDER_REVIEW")
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             case = repositories.record_supervisor_review(
                 "FG-CASE",
                 "Supervisor",
@@ -570,7 +569,7 @@ class EventFlowTests(unittest.TestCase):
             "event_type": "inspection_visit_submitted",
             "data": {"case_id": "FG-CASE", "visit_id": "FV-VISIT"},
         }
-        with patch.object(repositories, "connect_lakebase", return_value=complete_connection):
+        with patch("repositories.connection.connect_lakebase", return_value=complete_connection):
             self.assertTrue(repositories.process_workflow_event(submitted_event))
         update = next(
             parameters
@@ -592,7 +591,7 @@ class EventFlowTests(unittest.TestCase):
                 ("Completed", None, None),
             ],
         )
-        with patch.object(repositories, "connect_lakebase", return_value=incomplete_connection):
+        with patch("repositories.connection.connect_lakebase", return_value=incomplete_connection):
             repositories.process_workflow_event(submitted_event)
         followup = next(
             parameters
@@ -619,7 +618,7 @@ class EventFlowTests(unittest.TestCase):
                 "review_notes": "Reviewed.",
             },
         }
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.process_workflow_event(review_event)
         update = next(
             parameters
@@ -652,7 +651,7 @@ class EventFlowTests(unittest.TestCase):
                 "review_notes": "More work is required.",
             },
         }
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.process_workflow_event(review_event)
         update = next(
             parameters
@@ -678,7 +677,7 @@ class EventFlowTests(unittest.TestCase):
                 "due_date": "2026-12-15",
             },
         }
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.process_workflow_event(assignment_event)
         rejected = next(
             parameters
@@ -689,7 +688,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_draft_save_does_not_publish_submission_event(self):
         connection = FakeLakebase()
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             repositories.save_inspection_visit(
                 "FV-VISIT",
                 "Draft observation",
@@ -713,7 +712,7 @@ class EventFlowTests(unittest.TestCase):
 
     def test_workflow_consumer_receipt_deduplicates_before_processing(self):
         connection = FakeLakebase(new_consumer_event=False)
-        with patch.object(repositories, "connect_lakebase", return_value=connection):
+        with patch("repositories.connection.connect_lakebase", return_value=connection):
             self.assertFalse(repositories.process_workflow_event(event()))
         query, parameters = connection.calls[1]
         self.assertIn("ON CONFLICT (consumer_name, event_id) DO NOTHING", query)

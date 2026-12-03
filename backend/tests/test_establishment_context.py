@@ -123,11 +123,11 @@ class EstablishmentContextTests(unittest.TestCase):
         ]
         with (
             patch(
-                "repositories.connect_gold",
+                "repositories.connection.connect_gold",
                 return_value=FakeGoldConnection(gold_rows),
             ),
             patch(
-                "repositories.connect_lakebase",
+                "repositories.connection.connect_lakebase",
                 return_value=FakeLakebaseConnection(),
             ),
         ):

@@ -116,7 +116,7 @@ h1 {
 
 .summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin: 32px 0;
 }
@@ -270,8 +270,36 @@ h1 {
 }
 
 .case-creation-dialog {
+  width: min(760px, 100%);
   max-height: 92vh;
   overflow-y: auto;
+}
+
+.case-creation-dialog .case-form {
+  gap: 20px;
+}
+
+.case-creation-dialog .case-form > label {
+  max-width: 320px;
+}
+
+.case-creation-dialog .checklist-items {
+  gap: 14px;
+}
+
+.case-creation-dialog .checklist-item {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+
+.case-creation-dialog .checklist-item-heading,
+.case-creation-dialog .checklist-item .verification-check {
+  grid-column: 1 / -1;
+}
+
+.case-creation-dialog .checklist-item textarea {
+  min-height: 84px;
 }
 
 .case-creation-dialog .case-form > section {
@@ -660,6 +688,7 @@ footer {
   .summary {
     gap: 10px;
     margin: 24px 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .summary-card {
@@ -713,6 +742,35 @@ footer {
     width: 100%;
   }
 
+  .cases-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .status-filter-pills {
+    padding: 0 18px 16px;
+    margin-top: 0;
+  }
+
+  .establishment-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .case-creation-dialog {
+    width: 100%;
+  }
+
+  .case-creation-dialog .checklist-item {
+    grid-template-columns: 1fr;
+  }
+
+  .case-creation-dialog .case-form > label {
+    max-width: none;
+  }
+
   th:first-child,
   td:first-child {
     padding-left: 18px;
@@ -722,4 +780,246 @@ footer {
   th:last-child {
     padding-right: 18px;
   }
+}
+
+/* --- Added for the modular refactor: login, sign-out, fallback badge --- */
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: linear-gradient(160deg, #f5f7f6 0%, #eaf2ee 100%);
+}
+
+.login-card {
+  width: min(420px, 100%);
+  padding: 36px 32px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 64px #18312b1a;
+  text-align: center;
+}
+
+.login-title {
+  margin: 4px 0 8px;
+  font-size: 2rem;
+  letter-spacing: -0.04em;
+}
+
+.login-subtitle {
+  margin-bottom: 28px;
+  color: var(--muted);
+}
+
+.login-form {
+  display: grid;
+  gap: 16px;
+  text-align: left;
+}
+
+.login-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.login-form input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #cfd9d4;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+}
+
+.login-form input:focus {
+  border-color: var(--green);
+  outline: 3px solid #176b5525;
+}
+
+.login-submit {
+  width: 100%;
+  padding: 12px;
+}
+
+.login-demo-hint {
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.login-demo-hint code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #edf6f1;
+  color: var(--green);
+}
+
+.login-meta {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.login-meta li {
+  padding: 5px 10px;
+  border: 1px solid #cfe2d9;
+  border-radius: 999px;
+  background: #edf6f1;
+  color: #22634e;
+  font-size: 0.75rem;
+}
+
+.header-actions { display: flex; align-items: center; gap: 0.75rem; }
+
+.tab-badge {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.cases-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.toggle-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-filter-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 0 24px 20px;
+  margin-top: -6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.status-filter-pills button {
+  padding: 7px 12px;
+  border: 1px solid #cfd9d4;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.status-filter-pills button.selected {
+  border-color: #cfe2d9;
+  background: #edf6f1;
+  color: var(--green);
+}
+
+.status-filter-pills button:hover:not(.selected) {
+  background: #fafcfb;
+}
+
+.row-closed {
+  color: var(--muted);
+}
+
+.toggle-filter input {
+  width: auto;
+}
+
+.summary-card-attention {
+  border-color: #e8c08f;
+  background: #fff8ee;
+}
+
+.summary-card-attention strong {
+  color: #8a5a1a;
+}
+
+.row-attention {
+  background: #fff8ee;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #eef1f0;
+  color: #3b4a45;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-pill.status-under_review {
+  background: #fff4dc;
+  color: #89620d;
+}
+
+.status-pill.status-awaiting_followup {
+  background: #fcebea;
+  color: #a33b35;
+}
+
+.status-pill.status-closed {
+  background: #e8f4ed;
+  color: #276344;
+}
+
+.establishment-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px 16px;
+}
+
+.filter-field select,
+.filter-field input {
+  padding: 10px 12px;
+  border: 1px solid #cfd9d4;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.filter-field select:focus,
+.filter-field input:focus {
+  border-color: var(--green);
+  outline: 3px solid #176b5525;
+}
+
+.fallback-badge {
+  margin-left: 0.5rem;
+  background: #b45309;
+  color: #fff;
+}
+.suggested-checklist {
+  list-style: none;
+  padding: 0.25rem 0 0.5rem;
+  display: grid;
+  gap: 0.4rem;
+}
+.suggested-checklist li {
+  display: grid;
+  gap: 0.15rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid #1f6feb;
 }

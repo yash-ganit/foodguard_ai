@@ -41,7 +41,6 @@ def process_message(
 
 def run_consumer(topics: list[str]) -> None:
     from confluent_kafka import Consumer, KafkaError
-
     from logging_config import configure_logging
 
     configure_logging()

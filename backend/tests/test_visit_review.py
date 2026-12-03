@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from app import app
 from summarizer import recommend_corrective_actions
 
+from conftest import API_HEADERS
+
 
 def _saved_visit(checklist: list[dict]) -> dict:
     verified_at = "2026-12-01T10:00:00+00:00"
@@ -105,21 +107,22 @@ class VisitReviewTests(unittest.TestCase):
         }
         with (
             patch(
-                "app.read_open_case_establishment_key",
+                "routers.cases.read_open_case_establishment_key",
                 return_value=123,
             ),
             patch(
-                "app.read_establishment_checklist_context",
+                "routers.cases.read_establishment_checklist_context",
                 return_value=context,
             ) as read_context,
             patch(
-                "app.recommend_corrective_actions",
+                "ai_jobs.recommend_corrective_actions",
                 return_value=recommendations,
             ) as recommend,
-            patch("app.ai_resource_session"),
+            patch("ai_jobs.ai_resource_session"),
         ):
             response = self.client.get(
-                "/api/cases/case-test/checklist-suggestions"
+                "/api/cases/case-test/checklist-suggestions",
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 200)
@@ -134,13 +137,16 @@ class VisitReviewTests(unittest.TestCase):
         )
         self.assertEqual(
             response.json(),
-            [
-                {
-                    **recommendations[0],
-                    "suggested_by_ai": True,
-                    "inspector_verified": False,
-                }
-            ],
+            {
+                "checklist": [
+                    {
+                        **recommendations[0],
+                        "suggested_by_ai": True,
+                        "inspector_verified": False,
+                    }
+                ],
+                "source": "ai",
+            },
         )
 
     def test_establishment_suggestions_use_same_history_context(self) -> None:
@@ -155,11 +161,11 @@ class VisitReviewTests(unittest.TestCase):
         }
         with (
             patch(
-                "app.read_establishment_checklist_context",
+                "routers.establishments.read_establishment_checklist_context",
                 return_value=context,
             ),
             patch(
-                "app.recommend_corrective_actions",
+                "ai_jobs.recommend_corrective_actions",
                 return_value=[
                     {
                         "finding": "Check whether cold storage is safe.",
@@ -167,10 +173,11 @@ class VisitReviewTests(unittest.TestCase):
                     }
                 ],
             ) as recommend,
-            patch("app.ai_resource_session"),
+            patch("ai_jobs.ai_resource_session"),
         ):
             response = self.client.get(
-                "/api/establishments/123/checklist-suggestions"
+                "/api/establishments/123/checklist-suggestions",
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 200, response.text)
@@ -180,30 +187,58 @@ class VisitReviewTests(unittest.TestCase):
             context["history_context"],
         )
 
-    def test_empty_establishment_history_returns_no_suggestions_without_ai(self) -> None:
+    def test_empty_establishment_history_still_requests_generic_suggestions(
+        self,
+    ) -> None:
+        """A clean establishment (no violations, no case history) must still
+        get a useful checklist \u2014 generic food-safety guidance \u2014 rather than
+        an empty result, per the three-tier suggestion design."""
         context = {
             "establishment_key": 123,
             "inspection_id": 42,
             "violations": [],
             "history_context": [{"record_type": "gold_inspection"}],
             "has_case_checklist_context": False,
+            "similar_establishments": [],
+        }
+        generic_recommendation = {
+            "finding": "Check whether hand-washing supplies are stocked.",
+            "corrective_action": "If confirmed missing, restock supplies.",
         }
         with (
             patch(
-                "app.read_establishment_checklist_context",
+                "routers.establishments.read_establishment_checklist_context",
                 return_value=context,
             ),
-            patch("app.recommend_corrective_actions") as recommend,
-            patch("app.ai_resource_session") as ai_session,
+            patch(
+                "ai_jobs.recommend_corrective_actions",
+                return_value=[generic_recommendation],
+            ) as recommend,
+            patch("ai_jobs.ai_resource_session") as ai_session,
         ):
             response = self.client.get(
-                "/api/establishments/123/checklist-suggestions"
+                "/api/establishments/123/checklist-suggestions",
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), [])
-        recommend.assert_not_called()
-        ai_session.assert_not_called()
+        self.assertEqual(response.json()["source"], "ai")
+        self.assertEqual(
+            response.json()["checklist"],
+            [
+                {
+                    **generic_recommendation,
+                    "suggested_by_ai": True,
+                    "inspector_verified": False,
+                }
+            ],
+        )
+        recommend.assert_called_once()
+        self.assertEqual(
+            recommend.call_args.kwargs.get("similar_establishments"),
+            [],
+        )
+        ai_session.assert_called_once()
 
     def test_submit_rejects_unapproved_ai_recommendations(self) -> None:
         checklist = [
@@ -216,10 +251,11 @@ class VisitReviewTests(unittest.TestCase):
                 "inspector_verified": False,
             }
         ]
-        with patch("app.save_inspection_visit") as save:
+        with patch("routers.visits.save_inspection_visit") as save:
             response = self.client.post(
                 "/api/visits/visit-test/submit",
                 json={"observations": "Visit complete", "checklist": checklist},
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 422)
@@ -238,12 +274,13 @@ class VisitReviewTests(unittest.TestCase):
             }
         ]
         with patch(
-            "app.save_inspection_visit",
+            "routers.visits.save_inspection_visit",
             return_value=_saved_visit(checklist),
         ) as save:
             response = self.client.post(
                 "/api/visits/visit-test/submit",
                 json={"observations": "Visit complete", "checklist": checklist},
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 200, response.text)
@@ -277,10 +314,11 @@ class VisitReviewTests(unittest.TestCase):
                 "inspector_verified": False,
             }
         ]
-        with patch("app.save_inspection_visit") as save:
+        with patch("routers.visits.save_inspection_visit") as save:
             response = self.client.post(
                 "/api/visits/visit-test/submit",
                 json={"observations": "", "checklist": checklist},
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 422)
@@ -298,10 +336,11 @@ class VisitReviewTests(unittest.TestCase):
                 "inspector_verified": False,
             }
         ]
-        with patch("app.save_inspection_visit") as save:
+        with patch("routers.visits.save_inspection_visit") as save:
             response = self.client.post(
                 "/api/visits/visit-test/submit",
                 json={"observations": "", "checklist": checklist},
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 422)

@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 
 from app import app
 
+from conftest import API_HEADERS
+
 
 class CaseWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -21,7 +23,7 @@ class CaseWorkflowTests(unittest.TestCase):
 
     def test_dashboard_accepts_unassigned_cases(self) -> None:
         with patch(
-            "app.load_dashboard",
+            "routers.dashboard.load_dashboard",
             return_value={
                 "cases": [
                     {
@@ -39,10 +41,12 @@ class CaseWorkflowTests(unittest.TestCase):
                     "open_cases": 1,
                     "awaiting_visit": 1,
                     "high_risk": 1,
+                    "under_review": 0,
+                    "awaiting_followup": 0,
                 },
             },
         ):
-            response = self.client.get("/api/dashboard")
+            response = self.client.get("/api/dashboard", headers=API_HEADERS)
 
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIsNone(response.json()["cases"][0]["inspector"])
@@ -64,9 +68,9 @@ class CaseWorkflowTests(unittest.TestCase):
             "due_date": date(2026, 12, 15),
         }
         with (
-            patch("app.inspection_exists", return_value=True),
+            patch("routers.cases.inspection_exists", return_value=True),
             patch(
-                "app.create_inspection_case",
+                "routers.cases.create_inspection_case",
                 return_value=created_case,
             ) as create_case,
         ):
@@ -77,6 +81,7 @@ class CaseWorkflowTests(unittest.TestCase):
                     "due_date": "2026-12-15",
                     "checklist": checklist,
                 },
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 201, response.text)
@@ -90,8 +95,8 @@ class CaseWorkflowTests(unittest.TestCase):
 
     def test_case_creation_rejects_unapproved_ai_suggestions(self) -> None:
         with (
-            patch("app.inspection_exists", return_value=True),
-            patch("app.create_inspection_case") as create_case,
+            patch("routers.cases.inspection_exists", return_value=True),
+            patch("routers.cases.create_inspection_case") as create_case,
         ):
             response = self.client.post(
                 "/api/cases",
@@ -107,6 +112,7 @@ class CaseWorkflowTests(unittest.TestCase):
                         }
                     ],
                 },
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 422)
@@ -123,12 +129,13 @@ class CaseWorkflowTests(unittest.TestCase):
             }
         ]
         with patch(
-            "app.persist_case_checklist",
+            "routers.cases.persist_case_checklist",
             return_value=checklist,
         ) as persist:
             response = self.client.put(
                 "/api/cases/FG-12345678/checklist",
                 json={"checklist": checklist},
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 200, response.text)
@@ -136,10 +143,11 @@ class CaseWorkflowTests(unittest.TestCase):
         self.assertEqual(persist.call_args.args[1], checklist)
 
         unapproved = [dict(checklist[0], inspector_verified=False)]
-        with patch("app.persist_case_checklist") as persist:
+        with patch("routers.cases.persist_case_checklist") as persist:
             response = self.client.put(
                 "/api/cases/FG-12345678/checklist",
                 json={"checklist": unapproved},
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 422)
@@ -156,12 +164,13 @@ class CaseWorkflowTests(unittest.TestCase):
             }
         ]
         with (
-            patch("app.load_case_checklist", return_value=checklist),
-            patch("app.create_inspection_visit") as create_visit,
+            patch("routers.cases.load_case_checklist", return_value=checklist),
+            patch("routers.cases.create_inspection_visit") as create_visit,
         ):
             response = self.client.post(
                 "/api/cases/FG-12345678/visits",
                 json={"visit_type": "Scheduled", "visit_date": "2026-12-15"},
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 409)
@@ -169,14 +178,16 @@ class CaseWorkflowTests(unittest.TestCase):
         create_visit.assert_not_called()
 
     def test_visit_work_cannot_start_without_an_assigned_inspector(self) -> None:
-        with patch("app.start_inspection_visit", return_value=None):
-            response = self.client.post("/api/visits/visit-test/start")
+        with patch("routers.visits.start_inspection_visit", return_value=None):
+            response = self.client.post(
+                "/api/visits/visit-test/start", headers=API_HEADERS
+            )
 
         self.assertEqual(response.status_code, 409)
         self.assertIn("Assign an inspector", response.json()["detail"])
 
     def test_supervisor_review_requires_a_supported_decision(self) -> None:
-        with patch("app.record_supervisor_review") as review_case:
+        with patch("routers.cases.record_supervisor_review") as review_case:
             response = self.client.post(
                 "/api/cases/FG-12345678/supervisor-review",
                 json={
@@ -184,6 +195,7 @@ class CaseWorkflowTests(unittest.TestCase):
                     "review_notes": "All visit items reviewed.",
                     "decision": "close_anyway",
                 },
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 422)
@@ -198,7 +210,7 @@ class CaseWorkflowTests(unittest.TestCase):
             "due_date": date(2026, 12, 15),
         }
         with patch(
-            "app.record_supervisor_review",
+            "routers.cases.record_supervisor_review",
             return_value=review_case,
         ) as save_review:
             response = self.client.post(
@@ -208,6 +220,7 @@ class CaseWorkflowTests(unittest.TestCase):
                     "review_notes": "  All visit items reviewed.  ",
                     "decision": "approve",
                 },
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 200, response.text)
@@ -224,15 +237,18 @@ class CaseWorkflowTests(unittest.TestCase):
         )
 
     def test_supervisor_review_requires_under_review_case(self) -> None:
-        with patch("app.read_case_supervisor_review", return_value=None):
+        with patch(
+            "routers.cases.read_case_supervisor_review", return_value=None
+        ):
             response = self.client.get(
-                "/api/cases/FG-12345678/supervisor-review"
+                "/api/cases/FG-12345678/supervisor-review",
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 409)
 
     def test_case_review_is_rejected_when_repository_rejects_readiness(self) -> None:
-        with patch("app.record_supervisor_review", return_value=None):
+        with patch("routers.cases.record_supervisor_review", return_value=None):
             response = self.client.post(
                 "/api/cases/FG-12345678/supervisor-review",
                 json={
@@ -240,6 +256,7 @@ class CaseWorkflowTests(unittest.TestCase):
                     "review_notes": "Review completed.",
                     "decision": "approve",
                 },
+                headers=API_HEADERS,
             )
 
         self.assertEqual(response.status_code, 409)

@@ -34,6 +34,19 @@ corrective-action cases, inspector visits, and supervisor-reviewed closure.
 The case states are `OPEN`, `ASSIGNED`, `IN_PROGRESS`,
 `AWAITING_FOLLOWUP`, `UNDER_REVIEW`, and `CLOSED`.
 
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN: case created (supervisor)
+    OPEN --> ASSIGNED: inspector assigned
+    ASSIGNED --> IN_PROGRESS: inspector starts visit
+    IN_PROGRESS --> UNDER_REVIEW: all items completed and verified
+    IN_PROGRESS --> AWAITING_FOLLOWUP: any item incomplete or unverified
+    AWAITING_FOLLOWUP --> IN_PROGRESS: follow-up visit started
+    UNDER_REVIEW --> CLOSED: supervisor approves
+    UNDER_REVIEW --> AWAITING_FOLLOWUP: supervisor requests more work
+    CLOSED --> [*]
+```
+
 ## Component responsibilities
 
 | Component | Responsibility |
@@ -45,7 +58,7 @@ The case states are `OPEN`, `ASSIGNED`, `IN_PROGRESS`,
 | Kafka | Carries business events and validated case-state outcomes |
 | Outbox publisher | Relays committed Lakebase events to Kafka, including after broker downtime |
 | Workflow consumer | Validates input events against Lakebase and routes valid state changes |
-| Ollama/Qwen3 | Optional, synchronous summaries and advisory checklist suggestions through FastAPI |
+| Ollama/Qwen3 | Optional, advisory summaries and checklist suggestions through FastAPI background jobs with a rule-based fallback |
 | Databricks notebooks | Ingest and transform historic inspection data; run on a Databricks schedule, not in Compose |
 
 There is one Kafka consumer in the PoC: the workflow consumer. There is no
@@ -67,11 +80,15 @@ docker compose -f compose.yaml -f compose.full.yaml --profile full up -d --build
 ```
 
 The UI is at `http://localhost:5173` and the API is at
-`http://localhost:8000`. The first Qwen3 start downloads its model; checklist
-recommendations also require the food-safety knowledge index in Lakebase.
-During AI inference, the resource coordinator pauses Kafka services and
-restarts them afterward; pending outbox events stay in Lakebase. Run the start
-command from the repository root.
+`http://localhost:8000`. The UI asks for the API key on first load; it is
+`foodguard-demo` unless `FOODGUARD_API_KEY` is set. The first Qwen3 start
+downloads its model; checklist recommendations also require the food-safety
+knowledge index in Lakebase.
+
+All services run at the same time, including during AI inference. Memory
+limits keep the whole stack within roughly 2.6 GiB of real usage on an 8 GiB
+host (qwen3 capped at 2 GiB, Kafka heap at 512 MiB, API 768 MiB, UI 128 MiB,
+workers 256/192 MiB).
 
 Stop the project and remove its containers and network:
 
@@ -110,8 +127,22 @@ by Docker Compose.
 
 ## Proof-of-concept boundaries
 
-The application has no authentication, roles, or inspector directory.
-Inspector and supervisor names are supplied as text. AI output is advisory;
-humans approve checklist content and case closure. The local Kafka broker uses
-plaintext, and the full profile's resource coordinator requires access to the
-Docker Engine socket, so run it only in a trusted local environment.
+The application has a demo API key (`foodguard-demo` by default) but no
+real user accounts, roles, or inspector directory. Inspector and supervisor
+names are supplied as text. AI output is advisory; humans approve checklist
+content and case closure. The local Kafka broker uses plaintext; a production
+deployment would use SASL/SSL listeners.
+
+## Tests and CI
+
+GitHub Actions runs lint (ruff), the backend and Kafka test suites
+(`python -m pytest backend/tests kafka/tests`), and the frontend build on
+every push and pull request. Locally:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest backend/tests kafka/tests
+ruff check backend/foodguard_apis kafka ai
+cd frontend/foodguard_ui && npm run build
+```
+

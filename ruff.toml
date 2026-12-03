@@ -1,0 +1,13 @@
+line-length = 100
+
+[lint]
+select = ["E", "F", "W", "I"]
+# E501: line length (pragmatic for SQL strings and JSX)
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# sys.path bootstrap must precede package imports
+"backend/foodguard_apis/app.py" = ["E402"]
+"kafka/tests/test_event_flow.py" = ["E402"]
+
+[lint.isort]

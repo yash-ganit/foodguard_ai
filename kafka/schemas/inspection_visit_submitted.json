@@ -23,7 +23,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["finding", "corrective_action", "status", "observations", "suggested_by_ai", "inspector_verified", "completion_verified"],
+            "required": ["finding", "corrective_action", "status", "observations", "suggested_by_ai", "inspector_verified", "verified_by", "verified_at"],
             "properties": {
               "finding": { "type": "string" },
               "corrective_action": { "type": "string" },
@@ -33,7 +33,8 @@
               "observations": { "type": "string" },
               "suggested_by_ai": { "type": "boolean" },
               "inspector_verified": { "type": "boolean" },
-              "completion_verified": { "type": "boolean" }
+              "verified_by": { "type": ["string", "null"] },
+              "verified_at": { "type": ["string", "null"], "format": "date-time" }
             },
             "additionalProperties": false
           }

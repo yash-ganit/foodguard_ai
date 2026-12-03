@@ -4,13 +4,13 @@ from typing import Any
 
 from pypdf import PdfReader
 
-from backend.foodguard_apis.connections import connect_lakebase
 from ai.rag.retrieval import (
     EMBEDDING_DIMENSIONS,
     TABLE,
     embed_texts,
     vector_literal,
 )
+from backend.foodguard_apis.connections import connect_lakebase
 
 KNOWLEDGE_DIR = Path(__file__).with_name("knowledge")
 DOCUMENTS = (

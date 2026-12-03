@@ -52,7 +52,6 @@ def publish_pending(
 
 def main() -> None:
     from confluent_kafka import Producer
-
     from logging_config import configure_logging
 
     configure_logging()

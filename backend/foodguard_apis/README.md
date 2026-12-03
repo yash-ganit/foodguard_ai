@@ -1,5 +1,11 @@
 # FoodGuard API
 
+All `/api/*` requests require an `X-API-Key` header. The key is read from the
+`FOODGUARD_API_KEY` environment variable and defaults to `foodguard-demo`.
+`POST /api/auth/login` validates a key (`{"api_key": "..."}` → 200 or 401)
+and `GET /api/auth/whoami` reports whether a key is configured. `/health` and
+the login endpoint are exempt from the header check.
+
 The FastAPI application reads operational case fields from Lakebase PostgreSQL
 and establishment and inspection history from the Gold Delta tables
 `foodguard_ai.gold.dim_establishment` and `foodguard_ai.gold.fact_inspection`.
@@ -13,9 +19,18 @@ addresses, license numbers, and IDs. It returns up to 25 matches by default;
 `limit` (maximum 100) and `offset` support pagination. Search terms must contain
 at least two characters. `GET /api/establishments/{establishment_key}/inspections`
 returns the establishment's Gold inspection history and any linked Lakebase
-case. The UI can request `POST /api/inspections/{inspection_id}/violation-summary`
-to summarize that inspection's cited violations with the local Qwen3 model.
-Summaries are advisory and do not change the historical inspection or case.
+case. The UI can request
+`POST /api/inspections/{inspection_id}/summary-jobs` to summarize that
+inspection's cited violations with the local Qwen3 model asynchronously: it
+returns `202` with a running job, and
+`GET /api/inspections/{inspection_id}/summary-jobs` reports
+`running`, `done`, or `error`. A done job carries a result with a summary,
+suggested checklist items, and a `source` of `ai` or `fallback`. When the
+model is unavailable or times out, the job completes with rule-based
+suggestions derived from the citations, marked `source: fallback`, so the UI
+never blocks. Results are cached per inspection; a repeated POST returns the
+completed job. Summaries are advisory and do not change the historical
+inspection or case.
 
 `GET /api/establishments/{establishment_key}/checklist-suggestions` generates
 advisory suggestions using all Gold inspection citations and available Lakebase
@@ -122,8 +137,36 @@ python -m pip install -r backend/foodguard_apis/requirements.txt
 PYTHONPATH=.:backend/foodguard_apis uvicorn app:app --app-dir backend/foodguard_apis --reload
 ```
 
-Gold lookups use the latest inspection by date. `test_connection.py` is a
-separate Lakebase connectivity check.
+Gold lookups use the latest inspection by date. `backend/tests/test_connection_live.py`
+is an opt-in live check (set `RUN_CONNECTION_TESTS=1` with real credentials).
+
+## Module layout
+
+- `app.py` — composition root: middleware (API key auth, request logging),
+  lifespan, CORS, router registration.
+- `routers/` — HTTP endpoints by area (`auth`, `dashboard`, `establishments`,
+  `cases`, `visits`, `ai_jobs`).
+- `schemas.py` — all Pydantic request/response models.
+- `repositories/` — data access by aggregate (`connection`, `cases`,
+  `checklists`, `visits`, `reviews`, `establishments`, `dashboard`, `outbox`,
+  `workflow`). The package `__init__` re-exports the public API, so
+  `from repositories import X` keeps working for the Kafka modules.
+- `ai_jobs.py` — background summary jobs with fallback and caching.
+- `summarizer.py` — Ollama prompt/response handling.
+
+## Tests
+
+Run the backend and Kafka test suites from the repository root:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest backend/tests kafka/tests
+```
+
+`backend/tests/test_outbox_recovery.py` covers the project's core guarantee:
+pending outbox events survive broker downtime, are marked delivered only
+after Kafka acknowledgement, and the workflow consumer commits offsets only
+after validated state transitions. Lint with `ruff check backend/foodguard_apis kafka ai`.
 
 ## Docker Compose profiles
 
@@ -156,16 +199,10 @@ changing the host cache. Install and authenticate the Databricks CLI on the
 host first. Set `DATABRICKS_CLI_PATH` if it is not at
 `/usr/local/bin/databricks`.
 
-The UI and API stay available while the resource coordinator automatically
-stops Kafka services before an AI request, starts Qwen3, then stops Qwen3 and
-restarts Kafka services after inference. The transactional outbox retains
-events while Kafka is stopped. This keeps the active AI phase within the 5 GiB
-container budget: API 768 MiB, UI 128 MiB, coordinator 128 MiB, and Qwen3 4
-GiB. Service CPU limits total at most 10.25 of the host's 12 logical CPUs. The
-coordinator requires Docker Engine socket access. Its code targets this
-Compose project's containers, but the mounted socket grants broad Docker host
-control; use this profile only in a trusted local POC environment and never
-expose the coordinator outside the Compose network.
+The UI and API stay available during AI inference: the qwen3 container is
+capped at 2 GiB and the Kafka broker heap at 512 MiB, so all services run at
+the same time within roughly 2.6 GiB of real memory (well under the 5-5.5 GiB
+budget on an 8 GiB host).
 
 Stop the full POC with:
 
@@ -216,5 +253,5 @@ deployment.
 Run the recovery and transaction tests with:
 
 ```bash
-python -m unittest discover -s kafka/tests
+python -m pytest kafka/tests
 ```
