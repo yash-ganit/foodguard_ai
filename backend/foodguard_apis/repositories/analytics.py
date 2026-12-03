@@ -10,6 +10,7 @@ round-trip, not a per-row application-level summarization.
 import logging
 from typing import Any
 
+from kafka.config import STATE_TOPICS
 from . import connection
 from .connection import CASE_TABLE, ESTABLISHMENT_TABLE
 from .connection import INSPECTION_TABLE, INSPECTION_VIOLATION_TABLE, VIOLATION_TABLE
@@ -62,6 +63,10 @@ def _case_date_filter_clause(
 def _read_case_status_breakdown(
     start_date: str | None = None, end_date: str | None = None
 ) -> list[dict[str, Any]]:
+    """Case counts for every known state (``kafka.config.STATE_TOPICS``),
+    including states with zero matching cases, so callers can render a
+    complete, consistent legend instead of only whichever states happen to
+    have cases in the selected range."""
     case_date_clause, case_date_params = _case_date_filter_clause(start_date, end_date)
     lakebase = connection.connect_lakebase()
     try:
@@ -71,13 +76,16 @@ def _read_case_status_breakdown(
             FROM {CASE_TABLE}
             WHERE {case_date_clause}
             GROUP BY status
-            ORDER BY COUNT(*) DESC
             """,
             **case_date_params,
         )
     finally:
         lakebase.close()
-    return [{"status": str(status), "count": int(count)} for status, count in rows]
+    counts = {str(status).upper(): int(count) for status, count in rows}
+    return [
+        {"status": state, "count": counts.get(state, 0)}
+        for state in STATE_TOPICS
+    ]
 
 
 def _read_case_timing(

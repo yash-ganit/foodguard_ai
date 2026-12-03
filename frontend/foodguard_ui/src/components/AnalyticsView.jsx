@@ -31,6 +31,7 @@ const RANGE_PRESETS = [
   { key: "2y", label: "Last 2 years", days: 730 },
   { key: "5y", label: "Last 5 years", days: 1825 },
   { key: "10y", label: "Last 10 years", days: 3650 },
+  { key: "all", label: "All available data", days: null },
 ];
 
 const TIER_COLORS = {
@@ -70,11 +71,18 @@ export default function AnalyticsView() {
   const { data, loading, error, refetch } = useApiGet(path, {
     deps: [startDate, endDate],
   });
-  const activePreset = RANGE_PRESETS.find(
-    (preset) => startDate === isoDaysAgo(preset.days) && endDate === DEFAULT_END_DATE,
+  const activePreset = RANGE_PRESETS.find((preset) =>
+    preset.days === null
+      ? startDate === "" && endDate === ""
+      : startDate === isoDaysAgo(preset.days) && endDate === DEFAULT_END_DATE,
   );
 
   function applyPreset(days) {
+    if (days === null) {
+      setStartDate("");
+      setEndDate("");
+      return;
+    }
     setStartDate(isoDaysAgo(days));
     setEndDate(isoDaysAgo(0));
   }
@@ -146,29 +154,46 @@ export default function AnalyticsView() {
         <div className="analytics-grid">
           <article className="analytics-card">
             <h3>Cases by status</h3>
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie
-                  data={data.case_status_breakdown}
-                  dataKey="count"
-                  nameKey="status"
-                  outerRadius={80}
-                  label={({ count }) => count}
-                >
-                  {data.case_status_breakdown.map((entry, index) => (
-                    <Cell
-                      key={entry.status}
-                      fill={STATUS_COLORS[index % STATUS_COLORS.length]}
+            {(() => {
+              const nonZero = data.case_status_breakdown.filter(
+                (entry) => entry.count > 0,
+              );
+              return nonZero.length > 0 ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <PieChart>
+                    <Pie
+                      data={nonZero}
+                      dataKey="count"
+                      nameKey="status"
+                      outerRadius={80}
+                      label={({ count }) => count}
+                    >
+                      {nonZero.map((entry, index) => (
+                        <Cell
+                          key={entry.status}
+                          fill={STATUS_COLORS[index % STATUS_COLORS.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend
+                      formatter={(value, entry) => entry.payload.status}
+                      wrapperStyle={{ fontSize: 12 }}
                     />
-                  ))}
-                </Pie>
-                <Tooltip />
-                <Legend
-                  formatter={(value, entry) => entry.payload.status}
-                  wrapperStyle={{ fontSize: 12 }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="history-note">No cases in this date range.</p>
+              );
+            })()}
+            <ul className="analytics-status-list">
+              {data.case_status_breakdown.map((entry) => (
+                <li key={entry.status}>
+                  <span>{entry.status}</span>
+                  <strong>{entry.count}</strong>
+                </li>
+              ))}
+            </ul>
             <dl className="analytics-stats">
               <div>
                 <dt>Overdue cases</dt>
