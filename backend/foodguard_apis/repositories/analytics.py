@@ -11,9 +11,15 @@ import logging
 from typing import Any
 
 from kafka.config import STATE_TOPICS
+
 from . import connection
-from .connection import CASE_TABLE, ESTABLISHMENT_TABLE
-from .connection import INSPECTION_TABLE, INSPECTION_VIOLATION_TABLE, VIOLATION_TABLE
+from .connection import (
+    CASE_TABLE,
+    ESTABLISHMENT_TABLE,
+    INSPECTION_TABLE,
+    INSPECTION_VIOLATION_TABLE,
+    VIOLATION_TABLE,
+)
 
 logger = logging.getLogger(__name__)
 
