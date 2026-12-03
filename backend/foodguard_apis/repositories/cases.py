@@ -20,6 +20,7 @@ def _case_record(row: tuple[Any, ...]) -> dict[str, Any]:
         "status": row[2],
         "inspector": row[3],
         "due_date": row[4].isoformat(),
+        "created_at": row[5].isoformat() if row[5] else None,
     }
 
 
@@ -39,7 +40,7 @@ def create_inspection_case(
             VALUES
                 (:case_id, :inspection_id, 'OPEN', :inspector, :due_date)
             ON CONFLICT (inspection_id) DO NOTHING
-            RETURNING case_id, inspection_id, status, inspector, due_date
+            RETURNING case_id, inspection_id, status, inspector, due_date, created_at
             """,
             case_id=f"FG-{uuid4().hex[:8].upper()}",
             inspection_id=inspection_id,
