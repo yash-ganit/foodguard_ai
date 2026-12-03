@@ -20,7 +20,6 @@ def _case_record(row: tuple[Any, ...]) -> dict[str, Any]:
         "status": row[2],
         "inspector": row[3],
         "due_date": row[4].isoformat(),
-        "created_at": row[5].isoformat() if row[5] else None,
     }
 
 
